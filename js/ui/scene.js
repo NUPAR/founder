@@ -160,5 +160,13 @@ const Scene = (() => {
     const mood = c.crunch === 2 ? '자정이 넘었지만 불이 꺼지지 않았다' : c.morale > 75 ? '사무실 분위기가 밝다' : c.morale < 40 ? '말수가 눈에 띄게 줄었다' : c.headcount > c.seats ? '자리가 모자라 회의실까지 책상이 들어찼다' : '모니터 불빛 아래 각자의 일에 몰두해 있다';
     return `<b>${esc(ym(c.month))}</b>, ${esc(O.name)}. ${esc(c.name)} 구성원 ${hc}명. ${mood}.`;
   }
-  return {mount, update, caption};
+  /* 엔딩 카드용: 지금 사무실을 별도 캔버스에 한 장 찍는다 */
+  function snapshot(c){
+    const keep = [cv, g, sig, people, desks, company, W, H, FLOOR, theme, night];
+    const tmp = document.createElement('canvas'); cv = tmp; g = tmp.getContext('2d'); sig = ''; W = 0;
+    try { update(c); for (const p of people){ p.mode = 'sit'; p.x = p.desk.x + 9; p.y = p.desk.y - 8; } draw(); }
+    finally { [cv, g, sig, people, desks, company, W, H, FLOOR, theme, night] = keep; }
+    return tmp;
+  }
+  return {mount, update, caption, snapshot};
 })();

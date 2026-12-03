@@ -12,13 +12,13 @@ const MILE_LINES = {
 };
 function storyLine(c, s){
   const t = s.t;
-  if (s.k === 'proj' && PROJ[t]) return `「${PROJ[t].name}」을 완성했다`;
+  if (s.k === 'proj' && PROJ[t]) { const n = PROJ[t].name; return `「${n}」${josa(n, '을/를').slice(n.length)} 완성했다`; }
   if ((s.k === 'turn' || s.k === 'growth' || s.k === 'glory') && MILE_LINES[t]) return MILE_LINES[t];
   if (s.k === 'money' && t.startsWith('round:')){
     const [, id, amount, vc, pre] = t.split(':'); const R = ROUNDS.find(x => x.id === id);
     return `${vc}에게서 ${R ? R.name : ''} ${won(+amount)}을 투자받았다 (기업가치 ${won(+pre)})`;
   }
-  if (s.k === 'office' && OFFICES[+t]) return `${josa(OFFICES[+t].name, '으로/로')} 사무실을 옮겼다`;
+  if (s.k === 'office' && OFFICES[+t]) return `${josa(OFFICES[+t].name, '으로/로')} 이사했다`;
   return t;
 }
 const STORY_KIND = {proj:'제품', turn:'전환점', growth:'성장', glory:'영광', money:'투자', office:'사무실', people:'사람', crisis:'위기',

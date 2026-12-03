@@ -36,7 +36,7 @@ defEvents([
     init:(c, r) => ({gain:Math.round(c.customers * (0.05 + 0.08 * r()) + c.I.organic * 3 * (c.quality / 50))}),
     title:'입소문이 터졌다',
     text:(c, d) => `유명 크리에이터가 제품을 극찬하는 영상을 올렸습니다.<br><b>+${num(d.gain)}${U(c)}</b>, 브랜드 +6`,
-    now:(c, d) => { c.customers += d.gain; c.brand += 6; if (d.gain > 200 || d.gain > c.customers * 0.15) story(c, 'growth', `영상 한 편에 ${num(d.gain)}${U(c)}이 몰려들었다`, 1, 'good'); return ''; }},
+    now:(c, d) => { c.customers += d.gain; c.brand += 6; if (d.gain > 200 || d.gain > c.customers * 0.15) story(c, 'growth', `영상 한 편에 ${josa(num(d.gain) + U(c), "이/가")} 몰려들었다`, 1, 'good'); return ''; }},
   {id:'press', cat:'founder', icon:'mic', tone:'gold',
     w:() => 0.7,
     title:'경제지 인터뷰 요청',
@@ -212,7 +212,7 @@ defEvents([
     w:c => (c.ind === 'saas' || c.ind === 'health') && c.customers > 20 ? 0.8 : 0,
     init:c => ({n:Math.max(1, Math.round(c.customers * 0.04))}),
     title:'핵심 고객사의 최후통첩',
-    text:(c, d) => `가장 큰 ${c.I.who}가 맞춤 기능을 만들어주지 않으면 계약을 끊겠다고 합니다. 그 ${c.I.who}를 따라 ${num(d.n)}${U(c)}가 움직일 수 있습니다.`,
+    text:(c, d) => `가장 큰 ${josa(c.I.who, "이/가")} 맞춤 기능을 만들어주지 않으면 계약을 끊겠다고 합니다. 그 ${josa(c.I.who, "을/를")} 따라 ${josa(num(d.n) + U(c), "이/가")} 움직일 수 있습니다.`,
     choices:(c, d) => [
       {label:'맞춤 개발한다', desc:'로드맵 진행 -60pt · 기술부채 +5', run:() => { roadmapHit(c, 60); c.debt += 5; return '고객을 지켰지만 로드맵이 밀렸습니다.'; }},
       {label:'할인으로 달랜다', desc:`비용 ${won(c.price * d.n * 3)}`, run:() => { c.cash -= c.price * d.n * 3; return '석 달 치 요금을 깎아주고 붙잡았습니다.'; }},

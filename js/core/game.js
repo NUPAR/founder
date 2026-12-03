@@ -109,8 +109,9 @@ function finalize(c){
   cue(o.kind === 'bankrupt' || o.kind === 'ousted' ? 'lose' : 'win');
   return '';
 }
+/* 화면의 평가 점수 = 지금 10년 완주로 끝난다고 칠 때의 점수 (지분 가치 70% + 개인 자산) */
 function scoreNow(c){
-  const w = c.founderPct() * c.valuation() + c.personal;
+  const w = c.founderPct() * c.valuation() * 0.7 + c.personal;
   return Math.round(w / 1e8 * speedMult(c.month) * DIFFS[c.diff].score * (BACKGROUNDS[c.bg].score || 1));
 }
 

@@ -146,6 +146,8 @@ function render(){
   $('#ticker').innerHTML = T.map(([k, v, dd, col, sp], i) => `<div style="--tc:${col}"><div class="k">${k}</div><div class="v ${i === 3 && L ? toneOf(L.net) : i === 4 && rw < 6 ? 'bad' : ''}">${v}</div><div class="d">${dd || '&nbsp;'}</div>${sp ? sparkline(sp, col) : ''}</div>`).join('');
   $('#mo').innerHTML = `${ymS(c.month)}<b>${won(c.cash)}</b>`;
   $$('#speed button').forEach((b, i) => b.classList.toggle('on', i === ui.speed));
+  const nb = $('#game .ctrl .btn.primary');
+  if (c.over){ nb.dataset.ui = 'chron'; nb.innerHTML = `${ic('book', 'sm')}<span>연대기로 돌아가기</span>`; }
   const stEl = $('#status'); stEl.textContent = c.pending.length ? '결정을 기다리는 일이 있습니다' : c.raising ? `${ROUNDS[c.raising.idx].name} 투자 유치 중` : c.ipoPrep ? '상장 준비 중' : matchMedia('(hover:none)').matches ? '' : '스페이스 키로 다음 달';
   stEl.classList.toggle('hot', !!c.pending.length);
   $$('#tabs button').forEach(b => {
@@ -261,7 +263,7 @@ function showMilestone(id){
   stopAuto();
 }
 
-/* ---------- 엔딩 (4단계에서 「창업 연대기」로 확장) ---------- */
+/* ---------- 엔딩: 「창업 연대기」 ---------- */
 const OVER_TXT = {
   ipo:['상장', '증권거래소에 상장했다', 'gold'], mna:['매각', '회사를 매각했다', 'gold'], time:['10년', '10년을 달렸다', 'blue'],
   bankrupt:['파산', '현금이 바닥났다', 'ink'], ousted:['해임', '이사회가 대표를 바꿨다', 'ink'],
@@ -269,11 +271,47 @@ const OVER_TXT = {
 function showEnding(){
   if (ui.ended) return; ui.ended = true;
   const c = C, o = c.over, T = OVER_TXT[o.kind];
-  const rec = Save.finish(c), best = Save.records()[0];
-  openModal(`<div class="extra"><div class="band ${T[2]}">${T[0]}<small>${ym(o.month)} · ${esc(c.name)}</small></div><h2>${esc(c.name)},<br>${T[1]}</h2></div>
-    <div class="stats" style="grid-template-columns:repeat(3,1fr)">${stat('최종 점수', num(o.score), best && best.ts === rec.ts ? '<span class="gold">개인 최고 기록</span>' : '')}${stat('창업자 몫', won(o.founderValue), `지분 ${pct(o.pct)}`)}${stat('걸린 시간', o.month + '개월', `속도 ×${speedMult(o.month).toFixed(2)}`)}</div>
-    <p class="hint">창업 연대기(엔딩 이야기)와 온라인 랭킹은 다음 단계에서 붙습니다.</p>
-    <div class="foot"><button class="btn" data-ui="review">회사 둘러보기</button><button class="btn primary" data-ui="title">새 회사 차리기</button></div>`, {kind:'end'});
+  const rec = Save.finish(c), recs = Save.records(), best = o.score > 0 && recs[0] && recs[0].ts === rec.ts;
+  const fresh = Chron.awardAch(c);
+  ui.chron = {c, ch:Chron.build(c), fresh, best, office:Scene.snapshot(c)};
+  // 마지막 장면을 잠깐 보여 준 뒤 연대기로 넘어간다
+  openModal(`<div class="extra"><div class="band ${T[2]}">${T[0]}<small>${ym(o.month)} · ${esc(c.name)}</small></div><h2>${esc(c.name)},<br>${T[1]}</h2>
+    <p class="lede" style="text-align:center">${o.month}개월의 기록이 한 편의 이야기로 엮였습니다.</p></div>
+    <div class="foot"><button class="btn primary" data-ui="chron">${ic('book', 'sm')}창업 연대기 읽기</button></div>`,
+    {kind:'end', onKey:k => { if (k === 'Enter' || k === ' ') renderChronicle(); }});
+}
+function renderChronicle(){
+  const R = ui.chron; if (!R) return showTitle();
+  const c = R.c, H = R.ch.head, parts = Chron.html(c, R.ch, {fresh:R.fresh, best:R.best});
+  stopAuto(); closeModal(true);
+  const tb = $('.toasts'); if (tb) tb.innerHTML = '';
+  document.title = `${c.name} — 창업 연대기`;
+  app.innerHTML = `<div class="screen chron" id="chron">
+    <div class="mast-top"><span class="num">${ym(c.over.month)} · 제${c.over.month}호</span><span class="sp"></span><span>창업 연대기 특별판</span><span class="sp"></span>
+      <button class="btn ghost icon" data-ui="sound" title="소리">${ic(Sound.on ? 'sound' : 'mute')}</button></div>
+    <div class="mast-band"></div>
+    <header class="chron-head"><div class="band ${H.tone}">${esc(H.k)}</div><h1>${esc(H.t)}</h1><p class="deck">${esc(H.d)}</p>
+      <p class="byline">${esc(c.name)} · ${esc(c.I.name)} · 대표 ${esc(c.founderName)}${c.cofounder ? ' · 공동창업 ' + esc(c.cofounder.name) : ''}</p></header>
+    <div class="chron-grid">${parts.main}${parts.side}</div>
+    <div class="foot-note">파운더 · 이지민 제작 · 모든 회사와 인물은 가상입니다</div>
+  </div>`;
+  window.scrollTo(0, 0);
+}
+async function saveCard(btn){
+  const R = ui.chron; if (!R) return;
+  btn.disabled = true; const old = btn.innerHTML; btn.innerHTML = '이미지 만드는 중…';
+  try { const r = await Chron.saveCard(R.c, R.ch, R.office); if (r === 'saved') toast('1면 이미지를 저장했습니다.'); else if (r === 'shared') toast('공유했습니다.'); }
+  catch (e) { toast('이미지를 만들지 못했습니다: ' + e.message, 'bad'); }
+  btn.disabled = false; btn.innerHTML = old;
+}
+/* 표지의 '지난 연대기': 마지막 게임의 결정 기록을 다시 재생해서 펼친다 */
+function lastChronicle(){
+  const L = Save.ls.get('founder.last.v1'); if (!L) return;
+  const r = replay(L.params, L.acts);
+  if (!r.ok || !r.c.over){ toast('지난 기록을 다시 펼치지 못했습니다. 게임 버전이 바뀌었을 수 있습니다.', 'bad'); return; }
+  C = r.c; ui.ended = true; ui.tab = 'overview'; ui.feed = []; ui.miles = [];
+  ui.chron = {c:r.c, ch:Chron.build(r.c), fresh:[], best:false, office:Scene.snapshot(r.c)};
+  renderChronicle();
 }
 
 /* ---------- 창업 신고서 (타이틀) ---------- */
@@ -285,9 +323,9 @@ const COF_COLOR = {none:COL.slate, tech:COL.blue, sales:COL.orange, design:COL.p
 const DIFF_COLOR = {easy:COL.green, normal:COL.blue, hard:COL.red};
 const NAME_IDEAS = ['오늘랩스', '모퉁이', '느린바람', '첫단추', '작은불꽃', '새벽공방', '다음칸', '한걸음', '푸른점', '나무상자'];
 function showTitle(){
-  stopAuto(); C = null; ui.ended = false; closeModal(true);
+  stopAuto(); C = null; ui.ended = false; ui.chron = null; closeModal(true);
   document.title = '파운더 — 창업 시뮬레이션';
-  const meta = Save.meta(), recs = Save.records(), unl = Save.unlocks(), daily = dailySpec(KST());
+  const meta = Save.meta(), recs = Save.records(), unl = Save.unlocks(), daily = dailySpec(KST()), ach = Chron.achGot(), lastRec = !!Save.ls.get('founder.last.v1');
   if (!form.name) form.name = NAME_IDEAS[Math.floor(Math.random() * NAME_IDEAS.length)];
   const opt = (k, v, t, d, extra, locked, col) => `<button class="opt ${form[k] === v ? 'on' : ''} ${locked ? 'locked' : ''}" data-ui="form:${k}:${v}"${locked ? ' disabled' : ''}${col ? ` style="--oc:${col}"` : ''}><span class="t">${t}</span><span class="d">${d}</span>${extra || ''}</button>`;
   const indLocked = form.seedMode === 'daily';
@@ -320,12 +358,15 @@ function showTitle(){
       <aside class="aside-t">
         ${meta ? `<h3>이어하기</h3><div class="cont"><div class="nm">${esc(meta.name)}</div><div class="hint">${esc(IND[meta.ind].name)} · ${ym(meta.month)} · 현금 ${won(meta.cash)} · 월 매출 ${won(meta.mrr)}</div>
           <div class="row" style="margin-top:10px"><button class="btn primary" data-ui="continue">${ic('play', 'sm')}이어하기</button><button class="btn ghost sm" data-ui="discard">기록 지우기</button></div></div>` : ''}
+        ${lastRec ? `<button class="btn" style="width:100%;margin-bottom:18px" data-ui="lastchron">${ic('book', 'sm')}지난 회사의 연대기 다시 보기</button>` : ''}
         <h3>내 기록</h3>
         <div class="rank-list">${recs.length ? recs.slice(0, 10).map((r, i) => `<div class="r"><span class="n">${i + 1}</span><span>${esc(r.name)} <small class="dim">${IND[r.ind] ? IND[r.ind].short : ''} · ${OVER_TXT[r.kind] ? OVER_TXT[r.kind][0] : ''} ${r.month}개월</small></span><span class="s">${num(r.score)}</span></div>`).join('') : '<p class="hint">아직 끝까지 간 회사가 없습니다.</p>'}</div>
         <h3 style="margin-top:22px">온라인 랭킹</h3>
         <p class="hint">서버가 모든 결정을 다시 재생해 점수를 검증하는 랭킹입니다. 곧 열립니다.</p>
+        <h3 style="margin-top:22px">업적 <small class="num" style="float:right;font-weight:500">${Object.keys(ach).length} / ${Chron.ACH.length}</small></h3>
+        <div class="ach-grid">${Chron.ACH.map(a => `<div class="ach ${ach[a.id] ? 'on' : ''}" title="${esc(a.d)}">${ic(a.icon)}<div><b>${esc(a.n)}</b><small>${esc(a.d)}</small></div></div>`).join('')}</div>
         <h3 style="margin-top:22px">점수는 이렇게</h3>
-        <p class="hint">끝났을 때 창업자가 가진 것(지분 가치 + 개인 자산)을 억 단위로 셉니다. 빨리 끝낼수록 최대 2배, 어려울수록 더 받습니다. 파산하면 0점.</p>
+        <p class="hint">끝났을 때 창업자가 가진 것(지분 가치 + 개인 자산)을 억 단위로 셉니다. 상장·매각은 받은 값 그대로, 10년 완주는 지분 가치의 70%, 해임은 60%로 칩니다. 빨리 끝낼수록 최대 2배, 어려울수록 더 받습니다. 파산하면 0점. 게임 화면의 '평가 점수'는 지금 10년 완주로 끝난다고 칠 때의 점수입니다.</p>
       </aside>
     </div>
     <div class="foot-note">파운더 · 이지민 제작 · 모든 회사와 인물은 가상입니다</div>
@@ -391,7 +432,10 @@ document.addEventListener('click', e => {
     case 'menu': showMenu(); break;
     case 'title': Save.flush(C); showTitle(); break;
     case 'abandon': if (confirm('이 회사를 포기할까요? 저장 기록이 지워집니다.')){ Save.clear(); showTitle(); } break;
-    case 'review': closeModal(true); break;
+    case 'review': if (ui.chron){ C = ui.chron.c; ui.tab = 'overview'; ui.feed = []; gameShell(); feedMonth(C.over.month); for (const st of C.story.slice(-8)) feedAdd('dot', esc(storyLine(C, st)), st.tone); render(); window.scrollTo(0, 0); } else closeModal(true); break;
+    case 'chron': renderChronicle(); break;
+    case 'card': saveCard(b); break;
+    case 'lastchron': lastChronicle(); break;
     case 'form': readForm(); form[v] = w; if (v === 'seedMode' && w === 'daily') form.ind = dailySpec(KST()).ind; Sound.play('click'); showTitle(); break;
     case 'feedall': ui.feedAll = true; renderFeed(); break;
     case 'start': startGame(); break;

@@ -336,7 +336,7 @@ function tabFounder(c){
     ${stat('체력', Math.round(F.energy), F.energy < 30 ? '<span class="bad">위험</span>' : '', F.energy < 30 ? 'bad' : '')}
     ${stat('평판', Math.round(F.rep), '채용·투자 협상에 영향')}
     ${stat('개인 자산', won(c.personal), '급여 저축·구주 매각')}
-    ${stat('현재 평가 점수', num(scoreNow(c)), `속도 보너스 ×${speedMult(c.month).toFixed(2)}`)}
+    ${stat('현재 평가 점수', num(scoreNow(c)), `지분 가치 70% 기준 · 속도 ×${speedMult(c.month).toFixed(2)}`)}
   </div>`;
   s += meter('체력', F.energy, 100, F.energy < 30 ? 'bad' : F.energy > 70 ? 'good' : '') + meter('평판', F.rep, 100, 'gold');
   s += sec('대표 급여', `<div class="ctl"><span class="k">월 급여</span>${seg(FOUNDER_SALARY.map((x, i) => [i, x.n]), F.salary, v => ['fsalary', v])}<span class="v">${won(FOUNDER_SALARY[F.salary].v)}</span>
