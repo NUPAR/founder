@@ -283,6 +283,7 @@ const Chron = (() => {
       <table class="t facts">${ch.facts.map(([k, v]) => `<tr><td>${k}</td><td class="r num">${v}</td></tr>`).join('')}</table>
       ${h.length > 1 ? `<div class="chart-card" style="--tc:#1f5fae;margin-top:14px"><h3><i></i>월 매출 10년<span class="num">${won(c.peak.mrr)}</span></h3>${lineChart([{v:h.map(x => x.mrr), color:'#1f5fae', w:2.2, fill:true}], {months:h.map(x => x.month), w:420, h:160})}</div>` : ''}
       ${e.fresh && e.fresh.length ? `<div class="newach"><h3>새로 얻은 업적</h3>${e.fresh.map(a => `<div class="ach on">${ic(a.icon)}<div><b>${esc(a.n)}</b><small>${esc(a.d)}</small></div></div>`).join('')}</div>` : ''}
+      <div class="online-box" id="online-box"></div>
       <div class="chron-acts">
         <button class="btn primary" data-ui="card">${ic('camera', 'sm')}1면 이미지로 저장</button>
         <button class="btn" data-ui="review">${ic('search', 'sm')}회사 둘러보기</button>

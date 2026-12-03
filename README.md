@@ -37,6 +37,34 @@ node tools/test.js 10
 
 업종마다 봇이 10판씩 플레이하고, 재생 결과와 나눠 재생(체크포인트) 결과가 원래 게임과 완전히 같은지 확인합니다.
 
+## 온라인 랭킹
+
+게임이 끝나면 연대기 화면에서 「온라인 랭킹에 올리기」를 누를 수 있습니다.
+브라우저는 점수가 아니라 결정 기록을 보내고, 서버(`https://founder-rank.nupar.workers.dev`)가 같은 `js/core` 코드로
+처음부터 다시 재생해 나온 점수만 순위표에 올립니다. 점수만 고치거나 결정을 하나라도 바꾸면 거절됩니다.
+회사 이름과 대표 이름이 공개되고, 0점(파산) 기록은 오르지 않습니다.
+
+순위표는 전체 · 오늘의 챌린지 · 이번 주(ISO 주, 한국 시간) · 업종별로 나뉩니다.
+
+| 주소 | 하는 일 |
+|---|---|
+| `POST /submit` | `{gv, params, acts, score}`를 받아 검증 대기열에 넣습니다 |
+| `POST /verify` | `{id}` — 8개월씩 재생합니다. 끝나면 `verified`/`rejected`와 순위를 돌려줍니다 |
+| `GET /top?board=all\|daily:날짜\|week:2026-W49\|ind:업종` | 순위표 |
+| `GET /run?id=` | 제출 상태 |
+
+### 서버 배포
+
+`.env`에 `CF_API_TOKEN`(Workers 스크립트·D1 편집 권한)과 `CF_ACCOUNT_ID`를 넣고:
+
+```
+node tools/server-test.js     # 메모리 SQLite로 제출→검증·조작 거절 점검
+node tools/deploy.js          # D1(founder-rank) 만들기·스키마 적용·워커 올리기
+```
+
+게임 규칙(`js/core`)을 바꾸면 `GAME_VERSION`을 올리고 서버도 다시 배포해야 합니다.
+버전이 다른 기록은 서버가 받지 않습니다.
+
 ---
 
 이지민 제작 · 모든 회사와 인물은 가상입니다.

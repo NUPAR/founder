@@ -286,6 +286,7 @@ function renderChronicle(){
   stopAuto(); closeModal(true);
   const tb = $('.toasts'); if (tb) tb.innerHTML = '';
   document.title = `${c.name} — 창업 연대기`;
+  ui.onlineProg = null;
   app.innerHTML = `<div class="screen chron" id="chron">
     <div class="mast-top"><span class="num">${ym(c.over.month)} · 제${c.over.month}호</span><span class="sp"></span><span>창업 연대기 특별판</span><span class="sp"></span>
       <button class="btn ghost icon" data-ui="sound" title="소리">${ic(Sound.on ? 'sound' : 'mute')}</button></div>
@@ -296,6 +297,69 @@ function renderChronicle(){
     <div class="foot-note">파운더 · 이지민 제작 · 모든 회사와 인물은 가상입니다</div>
   </div>`;
   window.scrollTo(0, 0);
+  renderOnlineBox();
+}
+/* ---------- 온라인 랭킹 ---------- */
+const BOARD_NAME = b => b === 'all' ? '전체' : b.startsWith('daily:') ? '오늘의 챌린지' : b.startsWith('week:') ? '이번 주' : b.startsWith('ind:') && IND[b.slice(4)] ? IND[b.slice(4)].short : b;
+function rankLine(r, c){
+  if (!r || !r.all) return '';
+  const parts = [`전체 <b>${r.all}위</b>`, `${IND[c.ind].short} ${r.ind}위`, `이번 주 ${r.week}위`];
+  if (r.daily) parts.push(`오늘의 챌린지 <b>${r.daily}위</b>`);
+  return parts.join(' · ');
+}
+function renderOnlineBox(){
+  const el = $('#online-box'); if (!el || !ui.chron) return;
+  const c = ui.chron.c, L = Online.last();
+  const mine = L && L.params && L.params.seed === c.seed && L.params.name === c.name && L.score === c.over.score;
+  let s = '<h3>온라인 랭킹</h3>';
+  if (!mine) s += '<p class="hint">이 기기에서 마지막으로 끝낸 게임만 올릴 수 있습니다.</p>';
+  else if (!(c.over.score > 0)) s += '<p class="hint">0점(파산) 기록은 순위에 오르지 않습니다. 다음 회사에서 다시 도전하세요.</p>';
+  else {
+    const sub = Online.subOf(L), np = Online.nameProblem(L.params), p = ui.onlineProg;
+    if (p != null) s += `<p class="hint">${p > 0 ? `서버가 결정 ${num(L.acts.length)}개를 처음부터 다시 재생해 점수를 확인하는 중…` : '기록을 서버로 보내는 중…'}</p><div class="bar"><i style="width:${Math.round(p * 100)}%"></i></div><p class="num dim" style="margin:4px 0 0;font-size:12px">${Math.round(p * 100)}%</p>`;
+    else if (sub && sub.status === 'verified') s += `<p class="ok">${ic('check', 'sm')} 검증 완료 — <span class="num">${num(sub.score)}</span>점</p><p class="hint">${rankLine(sub.rank, c)}</p><button class="btn sm" data-ui="board" data-b="${c.daily ? 'daily:' + c.daily : 'all'}">${ic('rank', 'sm')}순위표 보기</button>`;
+    else if (np) s += `<p class="hint">${esc(np)}. 다음 회사부터 이름을 바꿔 주세요.</p>`;
+    else {
+      if (sub && (sub.status === 'rejected' || sub.status === 'error')) s += `<p class="bad" style="font-size:13px">${esc(sub.error || '올리지 못했습니다')}</p>`;
+      s += `<p class="hint">회사 「${esc(c.name)}」${josa(c.name, '과/와').slice(c.name.length)} 대표 「${esc(c.founderName)}」 이름이 공개 순위표에 올라갑니다. 서버가 모든 결정을 다시 재생해 점수를 확인합니다.</p>
+        <button class="btn primary" data-ui="submit">${ic('rank', 'sm')}${sub && sub.status === 'pending' ? '검증 이어서 하기' : '온라인 랭킹에 올리기'}</button>`;
+    }
+  }
+  el.innerHTML = s;
+}
+async function doSubmit(){
+  const L = Online.last(); if (!L || Online.busy) return;
+  ui.onlineProg = 0; renderOnlineBox();
+  const st = await Online.submit(L, p => { ui.onlineProg = p; renderOnlineBox(); });
+  ui.onlineProg = null; renderOnlineBox();
+  if (!st) return;
+  if (st.status === 'verified'){ Sound.play('mile'); toast(`온라인 랭킹에 올랐습니다 — 전체 ${st.rank ? st.rank.all : '?'}위`); }
+  else toast(st.error || '올리지 못했습니다', 'bad');
+}
+function boardRows(d, mine){
+  if (!d.rows.length) return '<p class="hint">아직 기록이 없습니다. 첫 번째 주인공이 되어 보세요.</p>';
+  return d.rows.map((r, i) => `<div class="r ${mine.has(r.id) ? 'me' : ''}"><span class="n">${i + 1}</span><span>${esc(r.name)} <small class="dim">${esc(r.founder)} · ${IND[r.ind] ? IND[r.ind].short : ''} · ${OVER_TXT[r.kind] ? OVER_TXT[r.kind][0] : ''} ${r.month}개월</small></span><span class="s">${num(r.score)}</span></div>`).join('');
+}
+async function loadTitleBoard(board){
+  ui.tboard = board;
+  $$('[data-ui="tboard"]').forEach(b => b.classList.toggle('on', b.dataset.b === board));
+  const el = $('#title-board'); if (!el) return;
+  el.innerHTML = '<p class="hint">불러오는 중…</p>';
+  try {
+    const d = await Online.top(board, 10);
+    if (ui.tboard !== board || !$('#title-board')) return;
+    $('#title-board').innerHTML = boardRows(d, Online.myIds()) + (d.total > 10 ? `<p class="hint" style="margin-top:6px">모두 ${num(d.total)}개 기록</p>` : '');
+  } catch (e) { if ($('#title-board')) $('#title-board').innerHTML = `<p class="hint">${esc(e.message)}</p>`; }
+}
+async function showBoard(board){
+  const tabs = [['all', '전체'], ['daily:' + Online.today(), '오늘의 챌린지'], ['week:' + Online.week(), '이번 주'], ...IND_KEYS.map(k => ['ind:' + k, IND[k].short])];
+  openModal(`<div class="head plain"><div><div class="kicker ink">온라인 랭킹 · 서버가 재생해 확인한 점수</div><h2>${esc(BOARD_NAME(board))} 순위</h2></div></div>
+    <div class="board-tabs">${tabs.map(([b, n]) => `<button class="btn sm ${b === board ? 'on' : ''}" data-ui="board" data-b="${b}">${n}</button>`).join('')}</div>
+    <div class="rank-list board-list" id="board-list"><p class="hint">불러오는 중…</p></div>`, {close:true, wide:true});
+  try {
+    const d = await Online.top(board, 50), el = $('#board-list'); if (!el) return;
+    el.innerHTML = boardRows(d, Online.myIds()) + `<p class="hint" style="margin-top:8px">모두 ${num(d.total)}개 기록 · 위 50개</p>`;
+  } catch (e) { const el = $('#board-list'); if (el) el.innerHTML = `<p class="hint">${esc(e.message)}</p>`; }
 }
 async function saveCard(btn){
   const R = ui.chron; if (!R) return;
@@ -362,7 +426,10 @@ function showTitle(){
         <h3>내 기록</h3>
         <div class="rank-list">${recs.length ? recs.slice(0, 10).map((r, i) => `<div class="r"><span class="n">${i + 1}</span><span>${esc(r.name)} <small class="dim">${IND[r.ind] ? IND[r.ind].short : ''} · ${OVER_TXT[r.kind] ? OVER_TXT[r.kind][0] : ''} ${r.month}개월</small></span><span class="s">${num(r.score)}</span></div>`).join('') : '<p class="hint">아직 끝까지 간 회사가 없습니다.</p>'}</div>
         <h3 style="margin-top:22px">온라인 랭킹</h3>
-        <p class="hint">서버가 모든 결정을 다시 재생해 점수를 검증하는 랭킹입니다. 곧 열립니다.</p>
+        <div class="board-tabs">${[['all', '전체'], ['daily:' + Online.today(), '오늘의 챌린지'], ['week:' + Online.week(), '이번 주']].map(([b, n]) => `<button class="btn sm" data-ui="tboard" data-b="${b}">${n}</button>`).join('')}</div>
+        <div class="rank-list" id="title-board"></div>
+        <button class="btn sm ghost" style="margin-top:6px" data-ui="board" data-b="all">${ic('rank', 'sm')}순위표 전체 보기</button>
+        <p class="hint">게임이 끝나면 연대기 화면에서 올릴 수 있습니다. 서버가 모든 결정을 다시 재생해 확인한 점수만 오릅니다.</p>
         <h3 style="margin-top:22px">업적 <small class="num" style="float:right;font-weight:500">${Object.keys(ach).length} / ${Chron.ACH.length}</small></h3>
         <div class="ach-grid">${Chron.ACH.map(a => `<div class="ach ${ach[a.id] ? 'on' : ''}" title="${esc(a.d)}">${ic(a.icon)}<div><b>${esc(a.n)}</b><small>${esc(a.d)}</small></div></div>`).join('')}</div>
         <h3 style="margin-top:22px">점수는 이렇게</h3>
@@ -371,6 +438,7 @@ function showTitle(){
     </div>
     <div class="foot-note">파운더 · 이지민 제작 · 모든 회사와 인물은 가상입니다</div>
   </div>`;
+  loadTitleBoard(ui.tboard || 'all');
 }
 function readForm(){
   const f = $('#f-founder'), n = $('#f-name'), s = $('#f-seed');
@@ -436,6 +504,9 @@ document.addEventListener('click', e => {
     case 'chron': renderChronicle(); break;
     case 'card': saveCard(b); break;
     case 'lastchron': lastChronicle(); break;
+    case 'submit': doSubmit(); break;
+    case 'board': showBoard(b.dataset.b || 'all'); break;
+    case 'tboard': loadTitleBoard(b.dataset.b || 'all'); break;
     case 'form': readForm(); form[v] = w; if (v === 'seedMode' && w === 'daily') form.ind = dailySpec(KST()).ind; Sound.play('click'); showTitle(); break;
     case 'feedall': ui.feedAll = true; renderFeed(); break;
     case 'start': startGame(); break;

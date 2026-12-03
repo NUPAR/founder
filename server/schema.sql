@@ -1,0 +1,42 @@
+-- FOUNDER 온라인 랭킹 (Cloudflare D1)
+-- runs: 제출된 결정 기록과 검증 진행 상태 (state = 재생 중간 상태 JSON)
+CREATE TABLE IF NOT EXISTS runs (
+  id TEXT PRIMARY KEY,
+  created INTEGER NOT NULL,
+  iph TEXT NOT NULL,
+  hash TEXT NOT NULL UNIQUE,
+  gv TEXT NOT NULL,
+  params TEXT NOT NULL,
+  acts TEXT NOT NULL,
+  claimed INTEGER,
+  state TEXT,
+  next INTEGER NOT NULL DEFAULT 0,
+  steps INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL,
+  score INTEGER,
+  err TEXT
+);
+CREATE INDEX IF NOT EXISTS runs_iph ON runs (iph, created);
+
+-- scores: 서버가 재생해서 확인한 점수만
+CREATE TABLE IF NOT EXISTS scores (
+  id TEXT PRIMARY KEY,
+  created INTEGER NOT NULL,
+  score INTEGER NOT NULL,
+  name TEXT NOT NULL,
+  founder TEXT NOT NULL,
+  ind TEXT NOT NULL,
+  diff TEXT NOT NULL,
+  bg TEXT NOT NULL,
+  cof TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  month INTEGER NOT NULL,
+  seed TEXT NOT NULL,
+  daily TEXT NOT NULL DEFAULT '',
+  week TEXT NOT NULL,
+  gv TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS scores_all ON scores (score DESC);
+CREATE INDEX IF NOT EXISTS scores_ind ON scores (ind, score DESC);
+CREATE INDEX IF NOT EXISTS scores_daily ON scores (daily, score DESC);
+CREATE INDEX IF NOT EXISTS scores_week ON scores (week, score DESC);
