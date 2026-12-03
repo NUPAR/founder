@@ -8,13 +8,13 @@ const Scene = (() => {
   const DIMS = [[144, 90], [176, 110], [224, 140], [256, 160], [256, 160]];
   let cv, g, company = null, people = [], desks = [], theme = 'garage', night = false, t = 0, last = 0, raf = 0, sig = '';
   const P = {
-    wall:{garage:'#d8ccb4', cowork:'#d9d6cc', floor:'#e2ddd0', tower:'#cfd2cc', hq:'#d6d0c2'},
-    floor:{garage:'#a98e6a', cowork:'#b5ab98', floor:'#9fa39a', tower:'#8e9690', hq:'#a59a84'},
-    trim:'#6e6454', desk:'#8a7558', deskTop:'#a48d6b', deskDark:'#6c5a42', mon:'#3a3a38', monLit:'#7f9aa8', monNight:'#a9c3cf',
-    skin:['#e8c4a0', '#d9ae88', '#c99872', '#efcfae'], hair:['#2a2420', '#3d2f25', '#5a4636', '#1d1b1a', '#6b5a48'],
-    plant:'#5d7553', pot:'#8b6a4e', glass:'#b9c6c8', sky:'#c8d2d2', skyN:'#2f3742', city:'#9aa5a8', cityN:'#454e5a', win:'#e6d9a8',
+    wall:{garage:'#ead7b2', cowork:'#e4ecee', floor:'#f1e7d3', tower:'#dfe8ec', hq:'#efe5d3'},
+    floor:{garage:'#b58b5b', cowork:'#c4a27a', floor:'#8f9db0', tower:'#71899a', hq:'#b8865a'},
+    trim:'#5b4f40', desk:'#9b7448', deskTop:'#c99d63', deskDark:'#6a4d2e', mon:'#26272b', monLit:'#6cc4ea', monNight:'#b2e6fa',
+    skin:['#f0c9a2', '#ddae86', '#c69068', '#f5d5b4'], hair:['#2a2420', '#3d2f25', '#5a4636', '#1d1b1a', '#7a5a3a'],
+    plant:'#3c9a4c', pot:'#c45f38', glass:'#b9d8e2', sky:'#9fd2ee', skyN:'#26304c', city:'#7aa3bb', cityN:'#3c4a68', win:'#ffd56a',
   };
-  const ROLE_C = {dev:'#4b6a8a', sales:'#9a7a3c', mkt:'#8e5470', cs:'#4f7a62', ops:'#6c6290', design:'#a8694a', exec:'#2e2c28', talent:'#7a3b32', founder:'#1f1d1a', cof:'#3f3a52'};
+  const ROLE_C = {dev:'#2f6fc4', sales:'#e2892b', mkt:'#d4447c', cs:'#1fa06b', ops:'#8b62cc', design:'#e8683a', exec:'#2e2c28', talent:'#cf3420', founder:'#1f1d1a', cof:'#4a3d92'};
   const rnd = (a => () => { a = (a * 1103515245 + 12345) & 0x7fffffff; return a / 0x7fffffff; })(7);
   function rect(x, y, w, h, c){ g.fillStyle = c; g.fillRect(x | 0, y | 0, w | 0, h | 0); }
 
@@ -71,7 +71,7 @@ const Scene = (() => {
       window_(12, 6, 34, FLOOR - 16);
       const mx = W - 66; rect(mx, 8, 22, 16, '#ece4d2'); rect(mx + 2, 10, 18, 2, '#b8ab90'); rect(mx + 2, 14, 13, 2, '#b8ab90'); rect(mx + 2, 18, 16, 2, '#b8ab90'); // 붙여 둔 메모
       rect(W - 36, 6, 2, FLOOR - 12, '#8f7f66'); // 행거
-      rect(W - 22, FLOOR - 20, 14, 20, '#7a6852'); rect(W - 20, FLOOR - 18, 10, 6, '#93806a'); // 냉장고
+      rect(W - 22, FLOOR - 20, 14, 20, '#5f93ad'); rect(W - 20, FLOOR - 18, 10, 6, '#86b6cc'); // 냉장고
       rect(W / 2 + 8, 0, 1, 8, '#555'); rect(W / 2 + 4, 8, 9, 3, night ? '#f1dc9a' : '#c9b98d'); // 전등
     } else if (theme === 'cowork'){
       for (let x = 10; x < W - 40; x += 58) window_(x, 8, 46, FLOOR - 18);
@@ -81,7 +81,7 @@ const Scene = (() => {
       for (let x = 8; x < W - 110; x += 46) window_(x, 8, 38, FLOOR - 22);
       const bx = W - 82; rect(bx, 10, 66, FLOOR - 24, '#f4f2ec');
       g.strokeStyle = '#7e786c'; g.strokeRect(bx + .5, 10.5, 66, FLOOR - 24);
-      g.fillStyle = '#5c7590'; for (let i = 0; i < 5; i++) g.fillRect(bx + 6 + i * 11, FLOOR - 18 - i * 4, 7, 4 + i * 4); // 보드 위 막대그래프
+      for (let i = 0; i < 5; i++){ g.fillStyle = ['#2f6fc4', '#1fa06b', '#e2892b', '#d4447c', '#cf3420'][i]; g.fillRect(bx + 6 + i * 11, FLOOR - 18 - i * 4, 7, 4 + i * 4); } // 보드 위 막대그래프
       plant(W - 12, FLOOR - 14);
     } else {
       // 전면 유리창 + 도시
@@ -94,7 +94,7 @@ const Scene = (() => {
       if (theme === 'hq'){ rect(W / 2 - 30, 10, 60, 10, '#e9e4d6'); g.fillStyle = '#3b3833'; g.font = '7px monospace'; g.textAlign = 'center'; g.fillText((company && company.name || '').slice(0, 10), W / 2, 18); plant(4, FLOOR - 14); plant(W - 14, FLOOR - 14); }
     }
     // 커피 머신 (걷는 목적지)
-    if (theme !== 'garage'){ rect(W - 30, FLOOR - 16, 12, 16, '#5b5650'); rect(W - 28, FLOOR - 14, 8, 4, '#8b8478'); }
+    if (theme !== 'garage'){ rect(W - 30, FLOOR - 16, 12, 16, '#c0392b'); rect(W - 28, FLOOR - 14, 8, 4, '#e8e2d6'); }
   }
   function window_(x, y, w, h){
     rect(x - 1, y - 1, w + 2, h + 2, P.trim);

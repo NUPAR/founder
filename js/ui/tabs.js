@@ -17,6 +17,9 @@ const toneOf = x => x > 0 ? 'good' : x < 0 ? 'bad' : '';
 const rwTxt = rw => rw === Infinity ? '흑자' : rw >= 99 ? '99+개월' : rw.toFixed(1) + '개월';
 const lvDots = n => `<span class="lv">${[1, 2, 3, 4, 5].map(i => `<i class="${i <= n ? 'on' : ''}"></i>`).join('')}</span>`;
 const unitOf = c => c.I.unit;
+const COL = {red:'#cf3420', blue:'#1f5fae', green:'#13805a', gold:'#c4870a', orange:'#e2682b', plum:'#7c3f9c', teal:'#0b8793', rose:'#c63d6c', slate:'#4c5c6e', brown:'#8a5a2b', ink:'#1a1814'};
+const IND_COLOR = {saas:COL.blue, app:COL.plum, commerce:COL.orange, fintech:COL.green, game:COL.rose, health:COL.teal};
+const chartCard = (t, v, col, svg) => `<div class="chart-card" style="--tc:${col}"><h3><i></i>${t}<span class="num">${v}</span></h3>${svg}</div>`;
 
 /* ---------- 1면 머리기사 ---------- */
 function headline(c, ui){
@@ -64,7 +67,7 @@ function tabOverview(c, ui){
     ${stat('런웨이', rwTxt(rw), `현금 ${won(c.cash + c.treasuryTotal())}`, rw < 6 ? 'bad' : '')}
   </div>`;
   const ms = h.map(x => x.month);
-  s += `<div class="grid2">${sec('월 매출', lineChart([{v:h.map(x => x.mrr), color:'#1b1915', w:2}], {months:ms, w:420, h:170}))}${sec('현금', lineChart([{v:h.map(x => x.cash), color:'#8f6414', w:2}], {months:ms, w:420, h:170}))}</div>`;
+  s += `<div class="grid2" style="margin-bottom:18px">${chartCard('월 매출', won(c.mrr), COL.blue, lineChart([{v:h.map(x => x.mrr), color:COL.blue, w:2.2, fill:true}], {months:ms, w:420, h:170}))}${chartCard('현금', won(c.cash), COL.gold, lineChart([{v:h.map(x => x.cash), color:COL.gold, w:2.2, fill:true}], {months:ms, w:420, h:170}))}</div>`;
   const next = MILESTONES.find(m => !c.milestones[m.id]);
   let side = '';
   if (next) side += `<div class="label">다음 목표</div><div class="serif" style="font-weight:800;font-size:16px;margin:2px 0 6px">${next.name}</div><div class="bar gold"><i style="width:${(clamp(next.prog(c), 0, 1) * 100).toFixed(1)}%"></i></div><div class="hint" style="margin-top:4px">${esc(next.txt(c))}</div>`;
@@ -72,10 +75,10 @@ function tabOverview(c, ui){
   let prj = P ? `<div class="label">개발 중</div><div class="row"><b>${P.name}</b><span class="sp"></span><span class="num">${Math.round((c.projProgress[P.id] || 0) / projCost(c, P) * 100)}%</span></div><div class="bar"><i style="width:${clamp((c.projProgress[P.id] || 0) / projCost(c, P), 0, 1) * 100}%"></i></div>`
     : `<div class="label">개발 중</div><div class="hint">없음 — <a href="#" data-ui="tab:product">제품 지면</a>에서 고르세요.</div>`;
   const W = c.Wm, cl = climateLabel(W);
-  s += `<div class="grid3">
-    <div>${side || '<div class="hint">모든 목표를 이뤘습니다.</div>'}</div>
-    <div>${prj}</div>
-    <div><div class="label">바깥 사정</div><div class="row" style="margin:2px 0 4px"><b class="${cl.tone}">${cl.t}</b></div>
+  s += `<div class="front-grid">
+    <div style="--tc:${COL.gold}">${side || '<div class="hint">모든 목표를 이뤘습니다.</div>'}</div>
+    <div style="--tc:${COL.plum}">${prj}</div>
+    <div style="--tc:${cl.tone === 'good' ? COL.green : cl.tone === 'bad' ? COL.red : COL.blue}"><div class="label">바깥 사정</div><div class="row" style="margin:2px 0 4px"><b class="${cl.tone}">${cl.t}</b></div>
       <div class="hint">경기 ${W.econ >= 1.03 ? '호조' : W.econ <= 0.95 ? '둔화' : '보합'}${W.rates ? ' · 고금리' : ''}${W.ai ? ' · AI 열풍' : ''}${W.boom ? ' · 투자 붐' : ''}</div></div>
   </div>`;
   return s;
@@ -106,13 +109,13 @@ function tabMarket(c){
       <td class="r num">${rv.entered ? num(rv.cust) : '—'}</td><td class="r num">${rv.entered ? Math.round(rv.q) : '—'}</td><td class="r num">${rv.entered ? Math.round(rv.b) : '—'}</td>
       <td class="r num">${won(rv.price)}</td><td><span class="tag ${st.tone}">${st.t}</span></td><td class="r">${acts}</td></tr>`;
   }
-  rows = `<tr style="background:var(--card)"><td><b>${esc(c.name)}</b><br><small class="dim">우리</small></td><td class="r num">${num(c.customers)}</td><td class="r num">${Math.round(c.quality)}</td><td class="r num">${Math.round(c.brand)}</td><td class="r num">${won(c.price)}</td><td></td><td></td></tr>` + rows;
-  s += sec('경쟁 구도', `<table class="t"><tr><th>회사</th><th class="r">고객</th><th class="r">품질</th><th class="r">브랜드</th><th class="r">가격</th><th>상태</th><th></th></tr>${rows}</table>
+  rows = `<tr class="us"><td><b>${esc(c.name)}</b><br><small class="dim">우리</small></td><td class="r num">${num(c.customers)}</td><td class="r num">${Math.round(c.quality)}</td><td class="r num">${Math.round(c.brand)}</td><td class="r num">${won(c.price)}</td><td></td><td></td></tr>` + rows;
+  s += sec('경쟁 구도', `<div class="tw"><table class="t"><tr><th>회사</th><th class="r">고객</th><th class="r">품질</th><th class="r">브랜드</th><th class="r">가격</th><th>상태</th><th></th></tr>${rows}</table></div>
     <p class="hint">출시 전 경쟁사는 언젠가 시장에 들어옵니다. 자금난에 빠진 경쟁사는 시리즈 시드 이후 인수할 수 있습니다.</p>`);
   if (c.history.length > 1){
-    const cols = ['#9a2b1f', '#2c5276', '#6c6290'];
-    const ser = [{v:c.history.map(x => x.customers), color:'#1b1915', w:2}].concat(c.rivals.map((rv, i) => ({v:c.history.map(x => x.rivals ? x.rivals[i] : 0), color:cols[i], w:1.2})));
-    s += sec('고객 수 추이', lineChart(ser, {months:c.history.map(x => x.month), fmt:v => num(v)}) + legend([[c.name, '#1b1915']].concat(c.rivals.map((rv, i) => [rv.name, cols[i]]))));
+    const cols = [COL.blue, COL.teal, COL.plum];
+    const ser = [{v:c.history.map(x => x.customers), color:COL.red, w:2.6, fill:.1}].concat(c.rivals.map((rv, i) => ({v:c.history.map(x => x.rivals ? x.rivals[i] : 0), color:cols[i], w:1.2})));
+    s += sec('고객 수 추이', lineChart(ser, {months:c.history.map(x => x.month), fmt:v => num(v)}) + legend([[c.name, COL.red]].concat(c.rivals.map((rv, i) => [rv.name, cols[i]]))));
   }
   if (c.rnews.length) s += sec('업계 소식', `<div class="feed-list">${c.rnews.slice(-10).reverse().map(n => `<div class="fi ${n.tone}">${ic('swords')}<span><span class="num dim">${ymS(n.m)}</span> ${esc(n.t)}</span></div>`).join('')}</div>`);
   return s;
@@ -136,7 +139,7 @@ function tabTeam(c){
       <td class="r num">${won(R.salary * c.salaryLevel)}</td>
       <td class="r" style="white-space:nowrap">${B('−1', ['fire', k, 1], {dis:!n})} ${B('+1', ['hire', k, 1], {dis:!c.hireCapacity()})} ${B('+3', ['hire', k, 3], {dis:c.hireCapacity() < 2})}</td></tr>`;
   }
-  s += sec('직원', `<table class="t"><tr><th>직군</th><th class="r">인원</th><th class="r">적응도</th><th class="r">월급</th><th></th></tr>${rows}</table>
+  s += sec('직원', `<div class="tw"><table class="t"><tr><th>직군</th><th class="r">인원</th><th class="r">적응도</th><th class="r">월급</th><th></th></tr>${rows}</table></div>
     <p class="hint">채용하면 수수료(월급의 절반)를 내고 다음 달에 입사합니다. 내보내면 월급 1개월 치 위로금과 사기 하락이 따릅니다.</p>`);
   s += sec('인사 정책', `
     <div class="ctl"><span class="k">연봉 수준</span>${seg([[0.9, '−10%'], [1, '시장'], [1.2, '+20%'], [1.5, '+50%']], c.salaryLevel, v => ['salary', v])}<span class="v">${c.salaryLevel === 1 ? '시장 평균' : (c.salaryLevel > 1 ? '+' : '') + Math.round((c.salaryLevel - 1) * 100) + '%'}</span></div>
@@ -150,7 +153,7 @@ function tabTeam(c){
   let cards = '';
   if (c.cofounder){
     const cf = c.cofounder;
-    cards += `<div class="person" style="border-width:2px"><div class="row"><span class="nm">${esc(cf.name)}</span><span class="sp"></span><span class="tag">공동창업자</span></div>
+    cards += `<div class="person cof"><div class="row"><span class="nm">${esc(cf.name)}</span><span class="sp"></span><span class="tag">공동창업자</span></div>
       <div class="meta">${ROLES[cf.role].label} · 지분 ${pct(c.holder('cof').shares / c.totalShares())} · 베스팅 ${pct(cofVested(c), 0)}</div>
       ${cf.left ? `<div class="bad">${ymS(cf.leftM)} 회사를 떠났다</div>` : meter('관계', cf.rel, 100, cf.rel < 35 ? 'bad' : cf.rel > 70 ? 'good' : '')}
       ${!cf.left && cf.out > 0 ? `<div class="hint">휴식 중 (${cf.out}개월)</div>` : ''}</div>`;
@@ -168,7 +171,7 @@ function tabTeam(c){
   let pool = '';
   for (let i = 0; i < c.tpool.length; i++){
     const t = c.tpool[i], T = TRAITS[t.trait], sign = talentSigning(t);
-    pool += `<div class="person" style="background:transparent"><div class="row"><span class="nm">${esc(t.name)}</span><span class="sp"></span>${lvDots(t.lvl)}</div>
+    pool += `<div class="person cand"><div class="row"><span class="nm">${esc(t.name)}</span><span class="sp"></span>${lvDots(t.lvl)}</div>
       <div class="meta">${ROLES[t.role].label} · <b>${T.name}</b> · 월 ${won(t.salary)}${t.equity ? ` · 지분 ${t.equity}% 요구` : ''}</div>
       <div class="hint">${T.desc}</div>
       ${B(`영입 (사이닝 ${won(sign)})`, ['talent', i], {dis:c.talents.length >= c.slots || sign > c.cash, cls:'sm'})}</div>`;
@@ -249,7 +252,7 @@ function tabGrowth(c){
     const parts = Object.keys(SOURCE_META).map(k => ({t:SOURCE_META[k][0], c:SOURCE_META[k][1], v:L.chan[k] || 0}));
     s += sec('지난달 유입 경로', stackBar(parts) + `<div class="legend">${parts.filter(p => p.v > 0.5).map(p => `<span><i style="background:${p.c}"></i>${p.t} ${num(p.v)}</span>`).join('')}</div>`);
   }
-  if (c.history.length > 1) s += sec('신규와 이탈', lineChart([{v:c.history.map(x => x.newC), color:'#2d6844'}, {v:c.history.map(x => x.lost), color:'#9a2b1f'}], {months:c.history.map(x => x.month), fmt:v => num(v)}) + legend([['신규', '#2d6844'], ['이탈', '#9a2b1f']]));
+  if (c.history.length > 1) s += sec('신규와 이탈', lineChart([{v:c.history.map(x => x.newC), color:COL.green, w:2.2, fill:.12}, {v:c.history.map(x => x.lost), color:COL.red, w:2}], {months:c.history.map(x => x.month), fmt:v => num(v)}) + legend([['신규', COL.green], ['이탈', COL.red]]));
   return s;
 }
 
@@ -259,26 +262,26 @@ function tabFinance(c){
   let s = '';
   if (L){
     const r = (k, v, cls) => `<tr class="${cls || ''}"><td>${k}</td><td class="r num ${v < 0 ? 'bad' : ''}">${won(v)}</td><td class="r num dim">${L.revenue > 0 ? pct(v / L.revenue, 0) : ''}</td></tr>`;
-    s += sec(`손익계산서 <small>${ym(c.month - 1)}</small>`, `<table class="t"><tr><th>항목</th><th class="r">금액</th><th class="r">매출 대비</th></tr>
+    s += sec(`손익계산서 <small>${ym(c.month - 1)}</small>`, `<div class="tw"><table class="t"><tr><th>항목</th><th class="r">금액</th><th class="r">매출 대비</th></tr>
       ${r('매출', L.revenue)}${r('결제·스토어 수수료', -L.fees, 'sub')}${r('매출원가', -L.cogs, 'sub')}${r('매출총이익', L.gross)}
       ${r('인건비', -L.payroll, 'sub')}${r('복지', -L.welfare, 'sub')}${r('임대료', -L.rent, 'sub')}${r('기타 운영비', -L.other, 'sub')}${r('마케팅', -L.mkt, 'sub')}
-      ${r('EBITDA', L.ebitda)}${r('이자', -L.interest, 'sub')}${r('법인세', -L.tax, 'sub')}${r('순이익', L.net, 'total')}</table>`);
+      ${r('EBITDA', L.ebitda)}${r('이자', -L.interest, 'sub')}${r('법인세', -L.tax, 'sub')}${r('순이익', L.net, 'total')}</table></div>`);
   }
-  if (c.history.length > 1) s += sec('월 순이익', lineChart([{v:c.history.map(x => x.net), color:'#1b1915'}], {months:c.history.map(x => x.month), zero:true}));
+  if (c.history.length > 1) s += sec('월 순이익', barChart(c.history.map(x => x.net), {months:c.history.map(x => x.month)}) + legend([['흑자', COL.green], ['적자', COL.red]]));
   let lr = '';
   for (const l of LOANS){
     const lim = l.limit(c), bal = c.loans[l.id];
     lr += `<tr><td><b>${l.name}</b><br><small class="dim">${l.desc}</small></td><td class="r num">${pct(l.rate)}${c.Wm.rates ? ' <small class="bad">↑</small>' : ''}</td><td class="r num">${won(bal)}</td><td class="r num">${won(Math.max(0, lim))}</td>
       <td class="r" style="white-space:nowrap">${B('차입', ['borrow', l.id], {dis:lim - bal <= 0})} ${B('상환', ['repay', l.id], {dis:bal <= 0})}</td></tr>`;
   }
-  s += sec('대출', `<table class="t"><tr><th>상품</th><th class="r">금리</th><th class="r">잔액</th><th class="r">한도</th><th></th></tr>${lr}</table><p class="hint">현금이 바닥나면 운용 자산을 팔고, 그래도 모자라면 한도 안에서 자동으로 빌립니다. 그마저 안 되면 파산입니다.</p>`);
+  s += sec('대출', `<div class="tw"><table class="t"><tr><th>상품</th><th class="r">금리</th><th class="r">잔액</th><th class="r">한도</th><th></th></tr>${lr}</table></div><p class="hint">현금이 바닥나면 운용 자산을 팔고, 그래도 모자라면 한도 안에서 자동으로 빌립니다. 그마저 안 되면 파산입니다.</p>`);
   let tr = '';
   for (const a of ASSETS){
     const v = c.treasury[a.id], b = c.trBasis[a.id], g = v - b;
     tr += `<tr><td><b>${a.name}</b><br><small class="dim">${a.desc} · 위험 ${a.risk}</small></td><td class="r num">${won(v)}</td><td class="r num ${toneOf(g)}">${v ? sgn(g) : ''}</td>
       <td class="r" style="white-space:nowrap">${[0.1, 0.25, 0.5].map(p => B(Math.round(p * 100) + '%', ['buy', a.id, p], {dis:c.cash < 1e6 / p})).join(' ')} ${B('매도', ['sell', a.id], {dis:v <= 0})}</td></tr>`;
   }
-  s += sec('여유 자금 운용', `<table class="t"><tr><th>자산</th><th class="r">평가액</th><th class="r">손익</th><th class="r">현금의 n% 매수</th></tr>${tr}</table>`, `운용 합계 ${won(c.treasuryTotal())}`);
+  s += sec('여유 자금 운용', `<div class="tw"><table class="t"><tr><th>자산</th><th class="r">평가액</th><th class="r">손익</th><th class="r">현금의 n% 매수</th></tr>${tr}</table></div>`, `운용 합계 ${won(c.treasuryTotal())}`);
   return s;
 }
 
@@ -304,13 +307,13 @@ function tabInvest(c){
     cap += `<tr><td><b>${esc(h.id === 'founder' ? c.founderName + ' (나)' : h.name)}</b>${h.round ? ` <small class="dim">${h.round}</small>` : ''}${h.board ? ' <span class="tag">이사</span>' : ''}${h.pref > 1 ? ` <span class="tag bad">${h.pref}배 우선</span>` : ''}${h.style && h.type === 'investor' ? ` <small class="dim">${INVESTOR_STYLES[h.style].name}</small>` : ''}</td>
       <td class="r num">${pct(h.shares / tot)}</td><td class="r num">${won(val * h.shares / tot)}</td></tr>`;
   }
-  s += sec('주주 명부', `<table class="t"><tr><th>주주</th><th class="r">지분</th><th class="r">평가액</th></tr>${cap}</table>`);
+  s += sec('주주 명부', `<div class="tw"><table class="t"><tr><th>주주</th><th class="r">지분</th><th class="r">평가액</th></tr>${cap}</table></div>`);
   if (c.investorSeats()){
     const Bd = c.board;
     s += sec('이사회', `${meter('신뢰', Bd.conf, 100, Bd.conf < 35 ? 'bad' : Bd.conf > 65 ? 'good' : '')}
       <p class="hint">투자자 이사 ${c.investorSeats()}석 · 창업자 측 ${c.founderSeats()}석. 분기마다 성장률(기대치 ${pct(ROUNDS[Math.max(0, c.roundIdx - 1)].expect, 1)}/월)과 런웨이를 평가합니다. 신뢰가 바닥나고 투자자 이사가 더 많으면 대표 해임 안건이 올라올 수 있습니다.</p>
       ${Bd.last ? `<p class="hint">최근 회의 ${ymS(Bd.last.month)}: 신뢰 <b class="${toneOf(Bd.last.d)}">${Bd.last.d > 0 ? '+' : ''}${Bd.last.d}</b></p>` : ''}
-      ${Bd.history.length > 1 ? lineChart([{v:Bd.history.map(x => x.conf), color:'#1b1915'}], {h:120, fmt:v => Math.round(v), zero:true}) : ''}`);
+      ${Bd.history.length > 1 ? lineChart([{v:Bd.history.map(x => x.conf), color:COL.gold, w:2.2, fill:true}], {h:120, fmt:v => Math.round(v), zero:true}) : ''}`);
   }
   const ic5 = ipoChecks(c);
   s += sec('상장 (IPO)', `<div class="items">${ic5.map(([t, ok]) => `<div class="item"><div class="glyph ${ok ? 'fill' : ''}">${ic(ok ? 'check' : 'close')}</div><div><div class="t" style="font-weight:600">${t}</div></div><div class="acts"></div></div>`).join('')}</div>
@@ -321,7 +324,7 @@ function tabInvest(c){
       <div><div class="t">${t.name} <small class="dim">${t.kind === 'tech' ? '기술 인수' : '고객 인수'}</small></div><div class="d">고객 ${num(t.cust)}${unitOf(c)} · 개발자 ${t.devs}명</div></div>
       <div class="acts">${t.bought ? '<span class="tag">인수 완료</span>' : B(`인수 ${won(t.price)}`, ['acquire', i], {dis:t.price > c.cash})}</div></div>`).join('')}</div>`, '6개월마다 바뀜');
   }
-  if (c.rounds.length) s += sec('투자 이력', `<table class="t"><tr><th>라운드</th><th>시기</th><th>투자사</th><th class="r">금액</th><th class="r">프리머니</th></tr>${c.rounds.map(r => `<tr><td><b>${r.name}</b></td><td class="num">${ymS(r.month)}</td><td>${esc(r.vc)}</td><td class="r num">${won(r.amount)}</td><td class="r num">${won(r.pre)}</td></tr>`).join('')}</table>`);
+  if (c.rounds.length) s += sec('투자 이력', `<div class="tw"><table class="t"><tr><th>라운드</th><th>시기</th><th>투자사</th><th class="r">금액</th><th class="r">프리머니</th></tr>${c.rounds.map(r => `<tr><td><b>${r.name}</b></td><td class="num">${ymS(r.month)}</td><td>${esc(r.vc)}</td><td class="r num">${won(r.amount)}</td><td class="r num">${won(r.pre)}</td></tr>`).join('')}</table></div>`);
   return s;
 }
 
@@ -359,14 +362,15 @@ function tabRecord(c){
   return s;
 }
 
+/* 지면: 이름 · 면 번호 · 색 · 한 줄 설명 */
 const TABS = [
-  {id:'overview', name:'1면', f:tabOverview},
-  {id:'market', name:'시장', f:tabMarket},
-  {id:'team', name:'사람', f:tabTeam},
-  {id:'product', name:'제품', f:tabProduct},
-  {id:'growth', name:'성장', f:tabGrowth},
-  {id:'finance', name:'재무', f:tabFinance},
-  {id:'invest', name:'투자', f:tabInvest},
-  {id:'founder', name:'창업자', f:tabFounder},
-  {id:'record', name:'기록', f:tabRecord},
+  {id:'overview', name:'1면', pg:'A1', col:COL.red, ds:'종합 — 이달의 회사', f:tabOverview},
+  {id:'market', name:'시장', pg:'B1', col:COL.blue, ds:'경쟁 구도와 가격', f:tabMarket},
+  {id:'team', name:'사람', pg:'C1', col:COL.teal, ds:'채용 · 핵심 인재 · 임원 · 사무실', f:tabTeam},
+  {id:'product', name:'제품', pg:'D1', col:COL.plum, ds:'품질 · 기술부채 · 로드맵', f:tabProduct},
+  {id:'growth', name:'성장', pg:'E1', col:COL.orange, ds:'마케팅 예산과 유입', f:tabGrowth},
+  {id:'finance', name:'재무', pg:'F1', col:COL.green, ds:'손익 · 대출 · 자금 운용', f:tabFinance},
+  {id:'invest', name:'투자', pg:'G1', col:COL.gold, ds:'라운드 · 주주 · 이사회 · 상장', f:tabInvest},
+  {id:'founder', name:'창업자', pg:'H1', col:COL.rose, ds:'체력 · 평판 · 급여', f:tabFounder},
+  {id:'record', name:'기록', pg:'Z1', col:COL.slate, ds:'이정표와 연대기', f:tabRecord},
 ];

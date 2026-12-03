@@ -6,7 +6,8 @@ const $ = (s, el) => (el || document).querySelector(s);
 const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
 const app = $('#app');
 let C = null;                       // 진행 중인 회사
-const ui = {seen:new Set(), tab:'overview', feed:[], miles:[], mile:null, modal:null, speed:0, timer:0, lastMonth:0};
+const ui = {seen:new Set(), tab:'overview', feed:[], miles:[], mile:null, modal:null, speed:0, timer:0, lastMonth:0, feedAll:false, drag:false};
+const narrow = () => matchMedia('(max-width:860px)').matches;
 
 /* ---------- 토스트 · 모달 ---------- */
 function toast(t, tone){
@@ -19,10 +20,10 @@ function openModal(html, o){
   closeModal(true);
   o = o || {};
   const bg = document.createElement('div'); bg.className = 'modal-bg';
-  bg.innerHTML = `<div class="modal ${o.wide ? 'wide' : ''}" role="dialog" aria-modal="true">${o.close ? `<button class="btn ghost icon x" data-ui="close">${ic('close')}</button>` : ''}${html}</div>`;
+  bg.innerHTML = `<div class="modal ${o.wide ? 'wide' : ''}" role="dialog" aria-modal="true"${o.cat ? ` data-cat="${o.cat}"` : ''}${o.tone ? ` data-tone="${o.tone}"` : ''}>${o.close ? `<button class="btn ghost icon x" data-ui="close">${ic('close')}</button>` : ''}${html}</div>`;
   document.body.appendChild(bg);
   ui.modal = {el:bg, kind:o.kind || 'info', onKey:o.onKey || null, onClose:o.onClose || null};
-  const f = bg.querySelector('.choice:not(:disabled), .btn.primary'); if (f) f.focus({preventScroll:true});
+  if (!narrow()){ const f = bg.querySelector('.choice:not(:disabled), .btn.primary'); if (f) f.focus({preventScroll:true}); }
   return bg;
 }
 function closeModal(silent){
@@ -77,11 +78,12 @@ function feedAdd(icon, html, tone, big){
 function renderFeed(){
   const el = $('#feed'); if (!el) return;
   let s = '';
-  for (const g of ui.feed){
-    if (!g.items.length) continue;
+  const groups = ui.feed.filter(g => g.items.length), lim = narrow() && !ui.feedAll ? 2 : groups.length;
+  for (const g of groups.slice(0, lim)){
     s += `<div class="fmonth">${ym(g.m)}</div>`;
     for (const it of g.items){ s += `<div class="fi ${it.tone} ${it.big ? 'big' : ''} ${it.fresh ? 'new' : ''}">${ic(it.icon)}<span>${it.html}</span></div>`; it.fresh = false; }
   }
+  if (groups.length > lim) s += `<button class="btn sm more" data-ui="feedall">지난 소식 ${groups.length - lim}개월 더 보기</button>`;
   el.innerHTML = s || '<p class="hint">다음 달로 넘기면 소식이 쌓입니다.</p>';
 }
 
@@ -89,11 +91,13 @@ function renderFeed(){
 function gameShell(){
   app.innerHTML = `<div class="screen" id="game">
     <header class="mast">
-      <div class="mast-top"><span id="m-issue" class="num"></span><span class="sp"></span><span id="m-climate"></span><span class="sp"></span>
-        <span id="m-score" class="num"></span>
+      <div class="mast-top"><span id="m-issue" class="num issue"></span><span class="sp"></span><span id="m-climate"></span><span class="sp"></span>
+        <span id="m-score-s" class="num mscore"></span>
         <button class="btn ghost icon" data-ui="sound" title="소리">${ic(Sound.on ? 'sound' : 'mute')}</button>
         <button class="btn ghost icon" data-ui="menu" title="메뉴">${ic('menu')}</button></div>
-      <div class="mast-name"><h1 id="m-name"></h1><div class="sub" id="m-sub"></div></div>
+      <div class="mast-band"></div>
+      <div class="mast-name"><div class="logo-mark" id="m-logo"></div><div style="min-width:0"><h1 id="m-name"></h1><div class="sub" id="m-sub"></div></div>
+        <div class="score"><div class="k">평가 점수</div><div class="v" id="m-score"></div></div></div>
       <div class="ticker" id="ticker"></div>
     </header>
     <div class="ctrl">
@@ -102,8 +106,9 @@ function gameShell(){
         <button data-ui="speed:0" title="정지 (P)">${ic('pause', 'sm')}</button><button data-ui="speed:1" title="자동 진행">${ic('play', 'sm')}</button><button data-ui="speed:2" title="빠르게">${ic('ff', 'sm')}</button>
       </div>
       <span class="status" id="status"></span>
+      <span class="mo" id="mo"></span>
     </div>
-    <nav class="tabs" id="tabs">${TABS.map(t => `<button data-ui="tab:${t.id}">${t.name}</button>`).join('')}</nav>
+    <nav class="tabs" id="tabs">${TABS.map(t => `<button data-ui="tab:${t.id}" style="--tc:${t.col}">${t.name}</button>`).join('')}</nav>
     <div class="layout">
       <main class="panel" id="panel"></main>
       <aside class="side">
@@ -119,36 +124,58 @@ function render(){
   const c = C, L = c.last, prev = c.prevLast, rw = c.runway(), val = c.valuation();
   document.title = `${c.name} — 파운더`;
   $('#m-issue').textContent = `제${c.month}호 · ${ym(c.month)}`;
-  const cl = climateLabel(c.Wm); $('#m-climate').innerHTML = `<span class="${cl.tone}">${cl.t}</span>`;
-  $('#m-score').textContent = `평가 점수 ${num(scoreNow(c))}`;
+  const cl = climateLabel(c.Wm); $('#m-climate').innerHTML = `<span class="clim ${cl.tone}">${cl.t}</span>`;
+  const sc = num(scoreNow(c));
+  $('#m-score').textContent = sc; $('#m-score-s').textContent = '점수 ' + sc;
+  const g = $('#game'); g.dataset.sec = ui.tab; g.style.setProperty('--ic', IND_COLOR[c.ind]);
+  $('#m-logo').textContent = [...c.name][0] || '?';
   $('#m-name').textContent = c.name;
-  $('#m-sub').innerHTML = `${esc(c.I.name)} · 대표 ${esc(c.founderName)}${c.cofounder && !c.cofounder.left ? ` · 공동창업 ${esc(c.cofounder.name)}` : ''}<br>창업 ${c.month}개월 차`;
-  const d = (cur, p, f) => p == null ? '' : `<span class="${toneOf(cur - p)}">${sgn(cur - p, f)}</span>`;
-  const h = c.history, ph = h.length >= 2 ? h[h.length - 2] : null;
+  $('#m-sub').innerHTML = `<span class="chip">${esc(c.I.name)}</span>대표 ${esc(c.founderName)}${c.cofounder && !c.cofounder.left ? ` · 공동창업 ${esc(c.cofounder.name)}` : ''} · 창업 ${c.month}개월 차`;
+  /* 시세표: 국내 증시처럼 상승 ▲ 빨강, 하락 ▼ 파랑 */
+  const d = (cur, p, f) => p == null || cur === p ? '<span class="dim">―</span>' : `<span class="${cur > p ? 'up' : 'dn'}">${cur > p ? '▲' : '▼'}${(f || won)(Math.abs(cur - p))}</span>`;
+  const h = c.history, ph = h.length >= 2 ? h[h.length - 2] : null, hs = h.slice(-24);
   const T = [
-    ['현금', won(c.cash), L ? d(c.cash, c.cash - L.net) : ''],
-    ['월 매출', won(c.mrr), ph ? d(c.mrr, ph.mrr) : ''],
-    [c.I.who, num(c.customers), L ? d(L.newC - L.lost, 0, num) : ''],
-    ['월 순이익', L ? won(L.net) : '—', ''],
-    ['런웨이', rwTxt(rw), ''],
-    ['기업가치', won(val), ''],
-    ['내 지분', pct(c.founderPct()), ''],
+    ['현금', won(c.cash), L ? d(c.cash, c.cash - L.net) : '', COL.gold, hs.map(x => x.cash)],
+    ['월 매출', won(c.mrr), ph ? d(c.mrr, ph.mrr) : '', COL.blue, hs.map(x => x.mrr)],
+    [c.I.who, num(c.customers), L ? d(L.newC - L.lost, 0, num) : '', COL.teal, hs.map(x => x.customers)],
+    ['월 순이익', L ? won(L.net) : '—', L ? `<span class="dim">EBITDA ${won(L.ebitda)}</span>` : '', COL.green, hs.map(x => x.net)],
+    ['런웨이', rwTxt(rw), rw < 6 ? '<span class="bad">위험</span>' : rw === Infinity ? '<span class="good">자립</span>' : '<span class="dim">버틸 수 있는 기간</span>', COL.orange, null],
+    ['기업가치', won(val), `<span class="dim">ARR ×${c.valMultiple().total.toFixed(1)}</span>`, COL.plum, null],
+    ['내 지분', pct(c.founderPct()), `<span class="dim">${won(val * c.founderPct())}</span>`, COL.red, null],
   ];
-  $('#ticker').innerHTML = T.map(([k, v, dd], i) => `<div><div class="k">${k}</div><div class="v ${i === 3 && L ? toneOf(L.net) : i === 4 && rw < 6 ? 'bad' : ''}">${v}</div><div class="d">${dd || '&nbsp;'}</div></div>`).join('');
+  $('#ticker').innerHTML = T.map(([k, v, dd, col, sp], i) => `<div style="--tc:${col}"><div class="k">${k}</div><div class="v ${i === 3 && L ? toneOf(L.net) : i === 4 && rw < 6 ? 'bad' : ''}">${v}</div><div class="d">${dd || '&nbsp;'}</div>${sp ? sparkline(sp, col) : ''}</div>`).join('');
+  $('#mo').innerHTML = `${ymS(c.month)}<b>${won(c.cash)}</b>`;
   $$('#speed button').forEach((b, i) => b.classList.toggle('on', i === ui.speed));
-  $('#status').textContent = c.pending.length ? '결정을 기다리는 일이 있습니다' : c.raising ? `${ROUNDS[c.raising.idx].name} 투자 유치 중` : c.ipoPrep ? '상장 준비 중' : '스페이스 키로 다음 달';
+  const stEl = $('#status'); stEl.textContent = c.pending.length ? '결정을 기다리는 일이 있습니다' : c.raising ? `${ROUNDS[c.raising.idx].name} 투자 유치 중` : c.ipoPrep ? '상장 준비 중' : matchMedia('(hover:none)').matches ? '' : '스페이스 키로 다음 달';
+  stEl.classList.toggle('hot', !!c.pending.length);
   $$('#tabs button').forEach(b => {
     const id = b.dataset.ui.slice(4); b.classList.toggle('on', id === ui.tab);
     const dot = (id === 'invest' && canRaise(c)) || (id === 'product' && !c.activeProj) || (id === 'team' && c.headcount > c.seats);
     b.innerHTML = TABS.find(t => t.id === id).name + (dot ? '<span class="dotn"></span>' : '');
   });
-  const a = document.activeElement, dragging = a && a.type === 'range' && $('#panel').contains(a);
-  if (!dragging){ const y = window.scrollY; $('#panel').innerHTML = TABS.find(t => t.id === ui.tab).f(c, ui); window.scrollTo(0, y); }
+  const a = document.activeElement, dragging = ui.drag || (a && a.type === 'range' && $('#panel').contains(a));
+  if (!dragging){
+    const y = window.scrollY, TB = TABS.find(t => t.id === ui.tab);
+    $('#panel').innerHTML = `<div class="secband"><span class="pg">${TB.pg}</span><span class="nm">${TB.name}</span><span class="ds">${TB.ds}</span></div>` + TB.f(c, ui);
+    $$('#panel input[type=range]').forEach(fillRange);
+    window.scrollTo(0, y);
+  }
   $('#caption').innerHTML = Scene.caption(c);
   Scene.update(c);
   renderFeed();
 }
-function setTab(id){ ui.tab = id; ui.mile = null; render(); const p = $('#panel'); if (p && p.getBoundingClientRect().top < 0) $('#tabs').scrollIntoView({block:'start'}); }
+function setTab(id){
+  ui.tab = id; ui.mile = null; render();
+  const p = $('#panel'); if (p && p.getBoundingClientRect().top < 0) window.scrollTo(0, window.scrollY + p.getBoundingClientRect().top - (narrow() ? $('#tabs').offsetHeight : 0));
+  showTab();
+}
+/* 가로로 넘치는 탭 줄에서 지금 탭이 보이게 */
+function showTab(){
+  const tb = $('#tabs'), on = tb && tb.querySelector('.on'); if (!on || tb.scrollWidth <= tb.clientWidth) return;
+  const r = on.getBoundingClientRect(), R = tb.getBoundingClientRect();
+  if (r.left < R.left + 8) tb.scrollLeft += r.left - R.left - 30; else if (r.right > R.right - 8) tb.scrollLeft += r.right - R.right + 30;
+}
+function fillRange(el){ const lo = +el.min, hi = +el.max; el.style.setProperty('--p', (hi > lo ? (+el.value - lo) / (hi - lo) * 100 : 0) + '%'); }
 
 /* ---------- 자동 진행 ---------- */
 function setSpeed(s){ ui.speed = s; clearTimeout(ui.timer); if (s) tickAuto(); render(); }
@@ -172,13 +199,13 @@ function showPending(){
   if (p.k === 'angel') return showAngel(p);
 }
 function evHead(icon, tone, kicker, title){
-  return `<div class="head"><div class="glyph ${tone}">${ic(icon, 'lg')}</div><div><div class="kicker">${esc(kicker)}</div><h2>${esc(title)}</h2></div></div>`;
+  return `<div class="head"><div class="glyph">${ic(icon, 'lg')}</div><div><div class="kicker">${esc(kicker)}</div><h2>${esc(title)}</h2></div></div>`;
 }
 function showEvent(p){
   const ev = EV[p.id], chs = ev.choices(C, p.d), tone = ev.tone === 'gold' ? 'gold' : ev.tone;
   openModal(`${evHead(ev.icon, tone, CAT[ev.cat] || '소식', ev.title)}<div class="body">${ev.text(C, p.d)}</div>
     <div class="choices">${chs.map((ch, i) => `<button class="choice" data-ui="pick:${i}"><span class="n">${i + 1}</span><span><div class="l">${esc(ch.label)}</div><div class="s">${esc(ch.desc || '')}</div></span></button>`).join('')}</div>`,
-    {kind:'ev', onKey:k => { const i = +k - 1; if (i >= 0 && i < chs.length) pickEvent_(i); }});
+    {kind:'ev', cat:ev.cat, onKey:k => { const i = +k - 1; if (i >= 0 && i < chs.length) pickEvent_(i); }});
   stopAuto();
 }
 function pickEvent_(i){
@@ -197,7 +224,7 @@ function showTerms(p, note){
   const R = ROUNDS[p.idx];
   if (p.failed || !p.offers.length){
     openModal(`${evHead('coin', 'bad', '투자', `${R.name} — 텀시트가 오지 않았다`)}<div class="body">투자사들이 지금 숫자로는 어렵다고 답했습니다. ${p.failed ? '성장률·품질·투자 분위기를 끌어올린 뒤 다시 도전하세요. 3개월 동안 재도전할 수 없습니다.' : '남은 제안이 없습니다.'}</div>
-      <div class="foot"><button class="btn primary" data-ui="terms:-1">확인</button></div>`, {kind:'terms'});
+      <div class="foot"><button class="btn primary" data-ui="terms:-1">확인</button></div>`, {kind:'terms', tone:'bad'});
     stopAuto(); return;
   }
   const cards = p.offers.map((o, i) => {
@@ -212,12 +239,12 @@ function showTerms(p, note){
     <div class="body" style="font-size:14.5px">하나를 고르거나 모두 거절할 수 있습니다. 협상은 성공하면 프리머니 +10%, 실패하면 그 투자사가 떠납니다. 우선 청산권은 매각 때 투자자가 먼저 가져가는 몫입니다.</div>
     ${note ? `<div class="result">${esc(note)}</div>` : ''}
     <div class="terms" style="margin-top:12px">${cards}</div>
-    <div class="foot"><button class="btn" data-ui="terms:-1">모두 거절</button></div>`, {kind:'terms', wide:true});
+    <div class="foot"><button class="btn" data-ui="terms:-1">모두 거절</button></div>`, {kind:'terms', wide:true, cat:'money'});
   stopAuto();
 }
 function showAngel(p){
   openModal(`${evHead('heart', 'gold', '투자', '엔젤 투자 제안')}<div class="body">선배 창업자가 <b>${won(p.amount)}</b>을 투자하겠다고 합니다. 기업가치 ${won(p.pre)} 기준, 지분 <b>${pct(p.amount / (p.pre + p.amount))}</b>를 내줍니다. 이사회 자리는 요구하지 않습니다.</div>
-    <div class="foot"><button class="btn" data-ui="angel:1">거절</button><button class="btn primary" data-ui="angel:0">받는다</button></div>`, {kind:'angel', onKey:k => { if (k === '1') answer(['choose', 0]); }});
+    <div class="foot"><button class="btn" data-ui="angel:1">거절</button><button class="btn primary" data-ui="angel:0">받는다</button></div>`, {kind:'angel', cat:'money', onKey:k => { if (k === '1') answer(['choose', 0]); }});
   stopAuto();
 }
 function answer(a){
@@ -228,7 +255,7 @@ function answer(a){
 function showMilestone(id){
   const M = MILESTONES.find(m => m.id === id);
   Sound.play('mile');
-  openModal(`<div class="extra"><div class="kicker">호외 · ${ym(C.month)}</div><h2>${esc(C.name)},<br>${esc(M.name)}</h2><p class="lede" style="text-align:center">${esc(MILE_LINES[id] || M.name)}.</p></div><div class="foot"><button class="btn primary" data-ui="close">계속</button></div>`,
+  openModal(`<div class="extra"><div class="band">호외<small>${ym(C.month)} · ${esc(C.name)}</small></div><h2>${esc(C.name)},<br>${esc(M.name)}</h2>${MILE_LINES[id] ? `<p class="lede" style="text-align:center">${esc(MILE_LINES[id])}.</p>` : ''}</div><div class="foot"><button class="btn primary" data-ui="close">계속</button></div>`,
     {kind:'mile', onClose:() => flow(), onKey:k => { if (k === 'Enter' || k === ' ') closeModal(); }});
   feedAdd('star', `<b>${esc(M.name)}</b>`, 'gold', true);
   stopAuto();
@@ -236,14 +263,14 @@ function showMilestone(id){
 
 /* ---------- 엔딩 (4단계에서 「창업 연대기」로 확장) ---------- */
 const OVER_TXT = {
-  ipo:['상장', '증권거래소에 상장했다'], mna:['매각', '회사를 매각했다'], time:['10년', '10년을 달렸다'],
-  bankrupt:['파산', '현금이 바닥났다'], ousted:['해임', '이사회가 대표를 바꿨다'],
+  ipo:['상장', '증권거래소에 상장했다', 'gold'], mna:['매각', '회사를 매각했다', 'gold'], time:['10년', '10년을 달렸다', 'blue'],
+  bankrupt:['파산', '현금이 바닥났다', 'ink'], ousted:['해임', '이사회가 대표를 바꿨다', 'ink'],
 };
 function showEnding(){
   if (ui.ended) return; ui.ended = true;
   const c = C, o = c.over, T = OVER_TXT[o.kind];
   const rec = Save.finish(c), best = Save.records()[0];
-  openModal(`<div class="extra"><div class="kicker">${T[0]} · ${ym(o.month)}</div><h2>${esc(c.name)},<br>${T[1]}</h2></div>
+  openModal(`<div class="extra"><div class="band ${T[2]}">${T[0]}<small>${ym(o.month)} · ${esc(c.name)}</small></div><h2>${esc(c.name)},<br>${T[1]}</h2></div>
     <div class="stats" style="grid-template-columns:repeat(3,1fr)">${stat('최종 점수', num(o.score), best && best.ts === rec.ts ? '<span class="gold">개인 최고 기록</span>' : '')}${stat('창업자 몫', won(o.founderValue), `지분 ${pct(o.pct)}`)}${stat('걸린 시간', o.month + '개월', `속도 ×${speedMult(o.month).toFixed(2)}`)}</div>
     <p class="hint">창업 연대기(엔딩 이야기)와 온라인 랭킹은 다음 단계에서 붙습니다.</p>
     <div class="foot"><button class="btn" data-ui="review">회사 둘러보기</button><button class="btn primary" data-ui="title">새 회사 차리기</button></div>`, {kind:'end'});
@@ -253,18 +280,22 @@ function showEnding(){
 const form = {founder:'', name:'', ind:'saas', bg:'dev', cof:'none', diff:'normal', seedMode:'random', seed:''};
 const KST = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 function randSeed(){ const a = new Uint32Array(5); crypto.getRandomValues(a); return Array.from(a, x => SEED_CHARS[x % SEED_CHARS.length]).join(''); }
+const BG_COLOR = {dev:COL.blue, sales:COL.orange, consult:COL.slate, student:COL.teal, serial:COL.gold};
+const COF_COLOR = {none:COL.slate, tech:COL.blue, sales:COL.orange, design:COL.plum};
+const DIFF_COLOR = {easy:COL.green, normal:COL.blue, hard:COL.red};
 const NAME_IDEAS = ['오늘랩스', '모퉁이', '느린바람', '첫단추', '작은불꽃', '새벽공방', '다음칸', '한걸음', '푸른점', '나무상자'];
 function showTitle(){
   stopAuto(); C = null; ui.ended = false; closeModal(true);
   document.title = '파운더 — 창업 시뮬레이션';
   const meta = Save.meta(), recs = Save.records(), unl = Save.unlocks(), daily = dailySpec(KST());
   if (!form.name) form.name = NAME_IDEAS[Math.floor(Math.random() * NAME_IDEAS.length)];
-  const opt = (k, v, t, d, extra, locked) => `<button class="opt ${form[k] === v ? 'on' : ''} ${locked ? 'locked' : ''}" data-ui="form:${k}:${v}"${locked ? ' disabled' : ''}><span class="t">${t}</span><span class="d">${d}</span>${extra || ''}</button>`;
+  const opt = (k, v, t, d, extra, locked, col) => `<button class="opt ${form[k] === v ? 'on' : ''} ${locked ? 'locked' : ''}" data-ui="form:${k}:${v}"${locked ? ' disabled' : ''}${col ? ` style="--oc:${col}"` : ''}><span class="t">${t}</span><span class="d">${d}</span>${extra || ''}</button>`;
   const indLocked = form.seedMode === 'daily';
   app.innerHTML = `<div class="screen title">
     <div class="mast-top"><span class="num">${KST().replace(/-/g, '.')}</span><span class="sp"></span><span>창업 시뮬레이션</span><span class="sp"></span>
       <button class="btn ghost icon" data-ui="sound" title="소리">${ic(Sound.on ? 'sound' : 'mute')}</button></div>
-    <h1 class="logo">파운더</h1>
+    <div class="mast-band"></div>
+    <h1 class="logo">파운더<span>.</span></h1>
     <p class="tagline">회사 하나를 세우고, 지키고, 떠나보내기까지 — 10년의 기록</p>
     <div class="title-grid">
       <div class="form">
@@ -274,15 +305,15 @@ function showTitle(){
           <div class="names"><label><span class="label">대표자 성명</span><input type="text" maxlength="10" id="f-founder" value="${esc(form.founder)}" placeholder="김창업"></label>
           <label><span class="label">회사 이름</span><input type="text" maxlength="12" id="f-name" value="${esc(form.name)}" placeholder="오늘랩스"></label></div></div></div>
         <div class="field"><span class="no">02</span><div><div class="q">업종${indLocked ? '<small>오늘의 챌린지는 업종이 정해져 있습니다</small>' : ''}</div>
-          <div class="opts">${IND_KEYS.map(k => { const I = IND[k]; return opt('ind', k, `${ic(I.icon, 'sm')}${I.name}`, I.desc, `<span class="stars">${'■'.repeat(I.stars)}${'□'.repeat(3 - I.stars)}</span>`, indLocked && k !== daily.ind); }).join('')}</div></div></div>
+          <div class="opts ind">${IND_KEYS.map(k => { const I = IND[k]; return opt('ind', k, `${ic(I.icon, 'sm')}${I.name}`, I.desc, `<span class="stars">${'■'.repeat(I.stars)}${'□'.repeat(3 - I.stars)}</span>`, indLocked && k !== daily.ind, IND_COLOR[k]); }).join('')}</div></div></div>
         <div class="field"><span class="no">03</span><div><div class="q">창업자 이력</div>
-          <div class="opts wide">${Object.values(BACKGROUNDS).map(b => opt('bg', b.key, b.name, b.lock && !unl[b.lock] ? '첫 엑싯(상장·매각)을 하면 열립니다.' : b.desc, '', b.lock && !unl[b.lock])).join('')}</div></div></div>
+          <div class="opts wide">${Object.values(BACKGROUNDS).map(b => opt('bg', b.key, b.name, b.lock && !unl[b.lock] ? '첫 엑싯(상장·매각)을 하면 열립니다.' : b.desc, '', b.lock && !unl[b.lock], BG_COLOR[b.key])).join('')}</div></div></div>
         <div class="field"><span class="no">04</span><div><div class="q">공동창업자</div>
-          <div class="opts wide">${Object.values(COFOUNDERS).map(f => opt('cof', f.key, f.name, f.desc)).join('')}</div></div></div>
+          <div class="opts wide">${Object.values(COFOUNDERS).map(f => opt('cof', f.key, f.name, f.desc, '', false, COF_COLOR[f.key])).join('')}</div></div></div>
         <div class="field"><span class="no">05</span><div><div class="q">난이도</div>
-          <div class="opts">${Object.values(DIFFS).map(f => opt('diff', f.key, f.name, f.desc)).join('')}</div></div></div>
+          <div class="opts">${Object.values(DIFFS).map(f => opt('diff', f.key, f.name, f.desc, '', false, DIFF_COLOR[f.key])).join('')}</div></div></div>
         <div class="field"><span class="no">06</span><div><div class="q">세상(시드)</div>
-          <div class="opts">${opt('seedMode', 'random', '새로운 세상', '처음 보는 경기 흐름과 사건')}${opt('seedMode', 'daily', '오늘의 챌린지', `${daily.date} · 모두 같은 세상 · ${IND[daily.ind].short}`)}${opt('seedMode', 'code', '시드 입력', '친구와 같은 세상에서 겨루기')}</div>
+          <div class="opts">${opt('seedMode', 'random', '새로운 세상', '처음 보는 경기 흐름과 사건', '', false, COL.teal)}${opt('seedMode', 'daily', '오늘의 챌린지', `${daily.date} · 모두 같은 세상 · ${IND[daily.ind].short}`, '', false, COL.red)}${opt('seedMode', 'code', '시드 입력', '친구와 같은 세상에서 겨루기', '', false, COL.plum)}</div>
           ${form.seedMode === 'code' ? `<div style="margin-top:8px;max-width:220px"><input type="text" id="f-seed" maxlength="5" value="${esc(form.seed)}" placeholder="예: K7Q2M" style="font-family:var(--mono);text-transform:uppercase;letter-spacing:.2em"></div>` : ''}</div></div>
         <div class="submit"><button class="btn primary" data-ui="start">${ic('pen', 'sm')}신고서 제출 — 창업하기</button><span class="hint">자동 저장됩니다. 언제든 이어서 할 수 있습니다.</span></div>
       </div>
@@ -315,7 +346,7 @@ function startGame(){
   const B0 = BACKGROUNDS[form.bg]; if (B0.lock && !Save.unlocks()[B0.lock]) form.bg = 'dev';
   const params = {seed, ind, diff:form.diff, bg:form.bg, cof:form.cof, name:(form.name || '오늘랩스').slice(0, 12), founder:(form.founder || '김창업').slice(0, 10), daily};
   C = newGame(params); Save.start(params); Save.flush(C);
-  ui.feed = []; ui.miles = []; ui.mile = null; ui.tab = 'overview'; ui.ended = false;
+  ui.feed = []; ui.miles = []; ui.mile = null; ui.tab = 'overview'; ui.ended = false; ui.feedAll = false;
   gameShell(); feedMonth(1);
   feedAdd('pen', `<b>${esc(C.name)}</b> 법인 설립. 자본금 ${won(C.cash)}.`, '', true);
   if (C.cofounder) feedAdd('users', `${esc(C.cofounder.name)}이(가) 공동창업자로 합류했다.`, 'good');
@@ -326,17 +357,17 @@ function continueGame(){
   const r = replay(s.params, s.acts);
   if (!r.ok){ toast(`저장 기록을 재생하지 못했습니다 (${r.err}). 버전이 바뀌었을 수 있습니다.`, 'bad'); return; }
   C = r.c; Save.adopt(s.params, s.acts);
-  ui.feed = []; ui.miles = []; ui.mile = null; ui.tab = 'overview'; ui.ended = false;
+  ui.feed = []; ui.miles = []; ui.mile = null; ui.tab = 'overview'; ui.ended = false; ui.feedAll = false;
   gameShell();
   feedMonth(C.month);
   for (const st of C.story.slice(-6)) feedAdd('dot', esc(storyLine(C, st)), st.tone);
   render(); flow();
 }
 function showMenu(){
-  openModal(`<div class="head"><div><div class="kicker ink">메뉴</div><h2>${esc(C.name)}</h2></div></div>
+  openModal(`<div class="head plain"><div><div class="kicker ink">메뉴</div><h2>${esc(C.name)}</h2></div></div>
     <div class="items">
       <div class="item"><div class="glyph">${ic('save')}</div><div><div class="t">저장하고 표지로</div><div class="d">결정 기록이 자동 저장되어 있습니다.</div></div><div class="acts"><button class="btn sm" data-ui="title">나가기</button></div></div>
-      <div class="item"><div class="glyph">${ic('info')}</div><div><div class="t">단축키</div><div class="d">스페이스 다음 달 · P 자동 진행 · 1–9 지면 · 결정 창에서 숫자로 선택</div></div><div class="acts"></div></div>
+      <div class="item kbd-only"><div class="glyph">${ic('info')}</div><div><div class="t">단축키</div><div class="d">스페이스 다음 달 · P 자동 진행 · 1–9 지면 · 결정 창에서 숫자로 선택</div></div><div class="acts"></div></div>
       <div class="item"><div class="glyph">${ic('ban')}</div><div><div class="t">이 회사 포기</div><div class="d">저장 기록을 지우고 새로 시작합니다.</div></div><div class="acts"><button class="btn sm" data-ui="abandon">포기</button></div></div>
     </div>`, {close:true});
 }
@@ -362,6 +393,7 @@ document.addEventListener('click', e => {
     case 'abandon': if (confirm('이 회사를 포기할까요? 저장 기록이 지워집니다.')){ Save.clear(); showTitle(); } break;
     case 'review': closeModal(true); break;
     case 'form': readForm(); form[v] = w; if (v === 'seedMode' && w === 'daily') form.ind = dailySpec(KST()).ind; Sound.play('click'); showTitle(); break;
+    case 'feedall': ui.feedAll = true; renderFeed(); break;
     case 'start': startGame(); break;
     case 'continue': continueGame(); break;
     case 'discard': if (confirm('저장된 회사를 지울까요?')){ Save.clear(); showTitle(); } break;
@@ -369,6 +401,7 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('input', e => {
   const el = e.target; if (!el.dataset || !el.dataset.set) return;
+  fillRange(el);
   const sh = $(`[data-show="${el.dataset.set}"]`), v = +el.value;
   if (sh) sh.textContent = el.dataset.set === 'maint' ? v + '%' : won(v);
 });
@@ -392,5 +425,11 @@ document.addEventListener('keydown', e => {
   else if (/^[1-9]$/.test(e.key) && TABS[+e.key - 1]) setTab(TABS[+e.key - 1].id);
 });
 window.addEventListener('beforeunload', () => { if (C && !C.over) Save.flush(C); });
+/* 손가락으로 슬라이더를 미는 동안에는 지면을 다시 그리지 않는다 (자동 진행 중에도) */
+document.addEventListener('pointerdown', e => { if (e.target.type === 'range') ui.drag = true; }, true);
+const endDrag = () => { if (ui.drag){ ui.drag = false; } };
+document.addEventListener('pointerup', endDrag, true); document.addEventListener('pointercancel', endDrag, true);
+/* 모바일 브라우저는 탭을 닫지 않고 백그라운드로 보내는 일이 많다 */
+document.addEventListener('visibilitychange', () => { if (document.hidden && C && !C.over) Save.flush(C); });
 
 showTitle();

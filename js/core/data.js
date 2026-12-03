@@ -230,8 +230,8 @@ const CHANNELS = [
   {id:'partner', name:'제휴·파트너',   icon:'handshake',color:'#6d5c97', desc:'파트너 API 출시 후 사용 가능. 획득 단가가 낮습니다.'},
 ];
 const SOURCE_META = {
-  search:['검색','#3f6e9e'], social:['SNS','#a8466e'], content:['콘텐츠','#3c8562'], pr:['PR','#b8862b'],
-  partner:['제휴','#6d5c97'], sales:['영업','#8a5a14'], organic:['자연유입','#8c877a'], viral:['추천','#2f7f86'],
+  search:['검색','#1f5fae'], social:['SNS','#c63d6c'], content:['콘텐츠','#13805a'], pr:['PR','#c4870a'],
+  partner:['제휴','#7c3f9c'], sales:['영업','#8a5a2b'], organic:['자연유입','#a39b8a'], viral:['추천','#0b8793'],
 };
 function budgetMax(c, ch){
   const I = c.I, e = c.effects();
