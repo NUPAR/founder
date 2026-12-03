@@ -8,6 +8,11 @@ const {coreSource} = require('./core.js');
 
 const ROOT = path.join(__dirname, '..');
 const NAME = 'founder-rank', DB_NAME = 'founder-rank';
+const MIGRATIONS = [
+  "ALTER TABLE runs ADD COLUMN ch TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE scores ADD COLUMN ch TEXT NOT NULL DEFAULT ''",
+  'ALTER TABLE scores ADD COLUMN ranked INTEGER NOT NULL DEFAULT 1',
+];
 
 function build(){
   const src = fs.readFileSync(path.join(ROOT, 'server', 'worker.js'), 'utf8');
@@ -40,6 +45,11 @@ async function deploy(){
   let db = (await cf(E, 'GET', `/d1/database?name=${DB_NAME}`)).find(d => d.name === DB_NAME);
   if (!db){ db = await cf(E, 'POST', '/d1/database', {name:DB_NAME}); console.log('D1 생성', db.uuid); }
   else console.log('D1 있음', db.uuid);
+  // 예전 DB에 새 열 붙이기 (이미 있거나 표가 아직 없으면 실패해도 그냥 넘어간다)
+  for (const sql of MIGRATIONS){
+    try { await cf(E, 'POST', `/d1/database/${db.uuid}/query`, {sql}); console.log('마이그레이션', sql.slice(0, 50)); }
+    catch (e) { if (!/duplicate column|no such table/i.test(e.message)) throw e; }
+  }
   const schema = fs.readFileSync(path.join(ROOT, 'server', 'schema.sql'), 'utf8');
   await cf(E, 'POST', `/d1/database/${db.uuid}/query`, {sql:schema});
   console.log('스키마 적용');

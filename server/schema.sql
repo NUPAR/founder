@@ -14,7 +14,8 @@ CREATE TABLE IF NOT EXISTS runs (
   steps INTEGER NOT NULL DEFAULT 0,
   status TEXT NOT NULL,
   score INTEGER,
-  err TEXT
+  err TEXT,
+  ch TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS runs_iph ON runs (iph, created);
 
@@ -34,9 +35,12 @@ CREATE TABLE IF NOT EXISTS scores (
   seed TEXT NOT NULL,
   daily TEXT NOT NULL DEFAULT '',
   week TEXT NOT NULL,
-  gv TEXT NOT NULL
+  gv TEXT NOT NULL,
+  ch TEXT NOT NULL DEFAULT '',          -- 도전장으로 한 판이면 그 도전장(처음 판)의 id
+  ranked INTEGER NOT NULL DEFAULT 1     -- 0이면 순위표에는 없고 공유·도전장에만 (0점 파산)
 );
 CREATE INDEX IF NOT EXISTS scores_all ON scores (score DESC);
+CREATE INDEX IF NOT EXISTS scores_ch ON scores (ch, score DESC);
 CREATE INDEX IF NOT EXISTS scores_ind ON scores (ind, score DESC);
 CREATE INDEX IF NOT EXISTS scores_daily ON scores (daily, score DESC);
 CREATE INDEX IF NOT EXISTS scores_week ON scores (week, score DESC);

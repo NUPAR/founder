@@ -3,10 +3,13 @@
    tools/build-worker.js 가 이 파일 앞에 게임 코어(js/core/*.js)를 그대로 붙입니다.
    브라우저와 똑같은 코드로 결정 기록을 다시 재생해 점수를 확인한 것만 순위에 올립니다.
 
-   POST /submit  {gv, params, acts, score}  → {id, status}
+   POST /submit  {gv, params, acts, score, ch?} → {id, status}   (ch = 받은 도전장의 기록 id)
    POST /verify  {id}                       → 8개월씩 재생. 끝나면 {status:'verified', score, rank}
    GET  /run?id=                            → 진행 상태
-   GET  /top?board=all|ind:saas|daily:YYYY-MM-DD|week:YYYY-Www&limit=50
+   GET  /share?id=                          → 공유된 판의 결정 기록 (친구 기기에서 연대기를 다시 펼친다)
+   GET  /s/:id                              → 메신저 미리보기용 페이지 → 게임으로 넘긴다
+   GET  /top?board=all|ind:saas|daily:YYYY-MM-DD|week:YYYY-Www|ch:id&limit=50
+   0점(파산) 기록도 검증은 하지만 순위표(ranked = 0)에는 오르지 않고 공유·도전장에만 쓰입니다.
    ===================================================================== */
 /*__CORE__*/
 
@@ -14,6 +17,9 @@ const MONTHS_PER_STEP = 8;          // 무료 요금제 CPU 10ms 안에 들도�
 const MAX_ACTS = 8000, MAX_BODY = 600000, MAX_STEPS = 40;
 const HOUR_LIMIT = 40;              // IP 하나가 한 시간에 낼 수 있는 기록 수
 const SALT = 'founder-rank-v1';
+const GAME_URL = 'https://nupar.github.io/founder/';
+const KIND_TXT = {ipo:'상장', mna:'매각', time:'10년 완주', bankrupt:'파산', ousted:'해임'};
+const ID_OK = /^[a-z2-9]{9}$/;
 
 const HEADERS = {
   'content-type':'application/json; charset=utf-8',
@@ -74,7 +80,17 @@ async function submit(req, env){
   for (const a of acts){ if (!Array.isArray(a) || typeof a[0] !== 'string' || a.length > 4) return bad('결정 기록 형식'); if (a[0] === 'end') ends++; }
   if (ends > MAX_MONTHS) return bad('결정 기록이 너무 깁니다');
   const params = {seed:b.params.seed, ind:b.params.ind, diff:b.params.diff, bg:b.params.bg, cof:b.params.cof, name:b.params.name.trim(), founder:b.params.founder.trim(), daily:b.params.daily || ''};
-  const body = JSON.stringify({params, acts}), hash = await sha256(body);
+  // 도전장: 같은 시드·업종·난이도·이력·공동창업자여야 하고, 도전장끼리는 처음 판(뿌리) 하나로 묶는다
+  let ch = '';
+  if (b.ch != null && b.ch !== ''){
+    const host = await env.DB.prepare('SELECT id, gv, params, status, ch FROM runs WHERE id = ?').bind(String(b.ch)).first();
+    if (!host || host.status !== 'verified') return bad('도전장을 찾을 수 없습니다', 404);
+    if (host.gv !== GAME_VERSION) return bad('게임 버전이 바뀌어 이 도전장은 닫혔습니다', 409);
+    const hp = JSON.parse(host.params);
+    if (['seed', 'ind', 'diff', 'bg', 'cof'].some(k => hp[k] !== params[k])) return bad('도전장과 조건(시드·업종·난이도·이력·공동창업자)이 다릅니다');
+    ch = host.ch || host.id;
+  }
+  const body = JSON.stringify(ch ? {params, acts, ch} : {params, acts}), hash = await sha256(body);
   const dup = await env.DB.prepare('SELECT id, status, score, err, steps FROM runs WHERE hash = ?').bind(hash).first();
   if (dup) return J(Object.assign(await runStatus(env, dup), {dup:true}));
   const ip = req.headers.get('cf-connecting-ip') || '';
@@ -82,8 +98,8 @@ async function submit(req, env){
   const cnt = await env.DB.prepare('SELECT COUNT(*) AS n FROM runs WHERE iph = ? AND created > ?').bind(iph, now - 3600e3).first();
   if (cnt && cnt.n >= HOUR_LIMIT) return bad('잠시 후 다시 올려 주세요 (한 시간 제출 한도)', 429);
   const id = newId(), claimed = Number.isInteger(b.score) ? b.score : null;
-  await env.DB.prepare('INSERT INTO runs (id, created, iph, hash, gv, params, acts, claimed, next, steps, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?)')
-    .bind(id, now, iph, hash, GAME_VERSION, JSON.stringify(params), JSON.stringify(acts), claimed, 'pending').run();
+  await env.DB.prepare('INSERT INTO runs (id, created, iph, hash, gv, params, acts, claimed, next, steps, status, ch) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?)')
+    .bind(id, now, iph, hash, GAME_VERSION, JSON.stringify(params), JSON.stringify(acts), claimed, 'pending', ch).run();
   return J({id, status:'pending', total:ends});
 }
 
@@ -109,12 +125,11 @@ async function verify(req, env){
   }
   if (!c.over) return reject(env, run, '게임이 끝나지 않은 기록입니다');
   const o = c.over;
-  if (!(o.score > 0)) return reject(env, run, '0점(파산) 기록은 순위에 오르지 않습니다');
   if (run.claimed != null && run.claimed !== o.score) return reject(env, run, `점수가 다릅니다 (보낸 점수 ${run.claimed}, 서버 ${o.score})`);
-  const day = kstDate(run.created);
+  const day = kstDate(run.created), ranked = o.score > 0 ? 1 : 0;
   await env.DB.batch([
-    env.DB.prepare('INSERT OR IGNORE INTO scores (id, created, score, name, founder, ind, diff, bg, cof, kind, month, seed, daily, week, gv) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .bind(id, run.created, o.score, params.name, params.founder, params.ind, params.diff, params.bg, params.cof, o.kind, o.month, params.seed, params.daily || '', isoWeek(day), GAME_VERSION),
+    env.DB.prepare('INSERT OR IGNORE INTO scores (id, created, score, name, founder, ind, diff, bg, cof, kind, month, seed, daily, week, gv, ch, ranked) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(id, run.created, o.score, params.name, params.founder, params.ind, params.diff, params.bg, params.cof, o.kind, o.month, params.seed, params.daily || '', isoWeek(day), GAME_VERSION, run.ch || '', ranked),
     env.DB.prepare("UPDATE runs SET status = 'verified', score = ?, state = NULL, next = ?, steps = steps + 1 WHERE id = ?").bind(o.score, r.next, id),
   ]);
   return J(await runStatus(env, Object.assign({}, run, {status:'verified', score:o.score})));
@@ -129,11 +144,16 @@ async function runStatus(env, run){
   if (run.status === 'verified'){
     const s = await env.DB.prepare('SELECT * FROM scores WHERE id = ?').bind(run.id).first();
     if (s){
-      out.score = s.score;
-      const above = q => env.DB.prepare(`SELECT COUNT(*) AS n FROM scores WHERE score > ? ${q}`);
-      out.rank = {all:(await above('').bind(s.score).first()).n + 1, ind:(await above('AND ind = ?').bind(s.score, s.ind).first()).n + 1,
-        week:(await above('AND week = ?').bind(s.score, s.week).first()).n + 1};
-      if (s.daily) out.rank.daily = (await above('AND daily = ?').bind(s.score, s.daily).first()).n + 1;
+      out.score = s.score; out.ranked = !!s.ranked; out.group = s.ch || s.id; out.rank = {};
+      const above = async (q, ...a) => (await env.DB.prepare(`SELECT COUNT(*) AS n FROM scores WHERE ranked = 1 AND score > ? ${q}`).bind(s.score, ...a).first()).n + 1;
+      if (s.ranked){
+        out.rank.all = await above(''); out.rank.ind = await above('AND ind = ?', s.ind); out.rank.week = await above('AND week = ?', s.week);
+        if (s.daily) out.rank.daily = await above('AND daily = ?', s.daily);
+      }
+      // 도전장 안에서의 순위 (같은 점수면 더 오래 버틴 쪽이 위)
+      const g = await env.DB.prepare('SELECT COUNT(*) AS n, SUM(CASE WHEN score > ? OR (score = ? AND month > ?) THEN 1 ELSE 0 END) AS a FROM scores WHERE id = ? OR ch = ?')
+        .bind(s.score, s.score, s.month, out.group, out.group).first();
+      out.chTotal = g.n; out.rank.ch = (g.a || 0) + 1;
     }
   }
   if (run.status === 'pending') out.progress = Math.min(0.99, (run.steps * MONTHS_PER_STEP) / MAX_MONTHS);
@@ -143,16 +163,48 @@ async function runStatus(env, run){
 async function top(url, env){
   const board = url.searchParams.get('board') || 'all';
   const limit = Math.max(1, Math.min(100, parseInt(url.searchParams.get('limit') || '50', 10) || 50));
-  let where = '', arg = null;
-  if (board.startsWith('ind:')){ where = 'WHERE ind = ?'; arg = board.slice(4); if (!IND[arg]) return bad('업종'); }
-  else if (board.startsWith('daily:')){ where = 'WHERE daily = ?'; arg = board.slice(6); }
-  else if (board.startsWith('week:')){ where = 'WHERE week = ?'; arg = board.slice(5); }
+  let where = 'WHERE ranked = 1', args = [], order = 'score DESC, created ASC';
+  if (board.startsWith('ind:')){ where += ' AND ind = ?'; args = [board.slice(4)]; if (!IND[args[0]]) return bad('업종'); }
+  else if (board.startsWith('daily:')){ where += ' AND daily = ?'; args = [board.slice(6)]; }
+  else if (board.startsWith('week:')){ where += ' AND week = ?'; args = [board.slice(5)]; }
+  else if (board.startsWith('ch:')){ const g = board.slice(3); where = 'WHERE (id = ? OR ch = ?)'; args = [g, g]; order = 'score DESC, month DESC, created ASC'; }
   else if (board !== 'all') return bad('순위표 이름');
-  const stmt = q => arg != null ? env.DB.prepare(q).bind(arg) : env.DB.prepare(q);
-  const rows = await stmt(`SELECT id, created, score, name, founder, ind, diff, kind, month, seed, daily FROM scores ${where} ORDER BY score DESC, created ASC LIMIT ${limit}`).all();
+  const stmt = q => args.length ? env.DB.prepare(q).bind(...args) : env.DB.prepare(q);
+  const rows = await stmt(`SELECT id, created, score, name, founder, ind, diff, kind, month, seed, daily, ch, ranked FROM scores ${where} ORDER BY ${order} LIMIT ${limit}`).all();
   const total = await stmt(`SELECT COUNT(*) AS n FROM scores ${where}`).first();
   return new Response(JSON.stringify({board, total:total.n, today:kstDate(), week:isoWeek(kstDate()), rows:rows.results}),
     {headers:Object.assign({}, HEADERS, {'cache-control':'public, max-age=20'})});
+}
+
+/* 공유: 친구 기기가 결정 기록을 받아 같은 연대기를 다시 펼친다 */
+async function share(id, env){
+  const run = ID_OK.test(id) ? await env.DB.prepare('SELECT id, status, score, err, steps, gv, params, acts FROM runs WHERE id = ?').bind(id).first() : null;
+  if (!run || run.status !== 'verified') return bad('공유할 수 없는 기록입니다', 404);
+  const st = await runStatus(env, run), s = await env.DB.prepare('SELECT * FROM scores WHERE id = ?').bind(id).first();
+  if (!s) return bad('공유할 수 없는 기록입니다', 404);
+  const host = s.ch ? await env.DB.prepare('SELECT id, name, founder, score, kind, month FROM scores WHERE id = ?').bind(s.ch).first() : null;
+  return new Response(JSON.stringify(Object.assign(st, {gv:run.gv, params:JSON.parse(run.params), acts:JSON.parse(run.acts), kind:s.kind, month:s.month, created:s.created, host:host || null})),
+    {headers:Object.assign({}, HEADERS, {'cache-control':'public, max-age=30'})});
+}
+/* 메신저 미리보기: 판마다 다른 제목·설명을 단 작은 페이지. 사람은 곧바로 게임으로 넘어간다 */
+async function sharePage(id, url, env){
+  const s = ID_OK.test(id) ? await env.DB.prepare('SELECT * FROM scores WHERE id = ?').bind(id).first() : null;
+  const to = GAME_URL + (s ? '?s=' + id : '');
+  let title = '파운더 — 창업 시뮬레이션', desc = '회사 하나를 세우고, 지키고, 떠나보내기까지. 10년짜리 창업 시뮬레이션.';
+  if (s){
+    const r = s.ranked ? (await env.DB.prepare('SELECT COUNT(*) AS n FROM scores WHERE ranked = 1 AND score > ?').bind(s.score).first()).n + 1 : 0;
+    title = `${s.name} — ${num(s.score)}점${r ? ` · 전체 ${r}위` : ''}`;
+    desc = `${s.founder} 대표 · ${IND[s.ind] ? IND[s.ind].name : ''} · ${KIND_TXT[s.kind] || ''} ${s.month}개월. 같은 회사로 도전해 보세요 — 파운더`;
+  }
+  const html = `<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>${esc(title)}</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta property="og:type" content="website"><meta property="og:site_name" content="파운더">
+<meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}">
+<meta property="og:image" content="${GAME_URL}og.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:url" content="${esc(url.origin + url.pathname)}"><meta name="twitter:card" content="summary_large_image">
+<meta http-equiv="refresh" content="0;url=${esc(to)}"></head>
+<body style="font-family:sans-serif;background:#f8f3e7;padding:40px"><p><a href="${esc(to)}">파운더에서 열기</a></p><script>location.replace(${JSON.stringify(to)})</script></body></html>`;
+  return new Response(html, {headers:{'content-type':'text/html; charset=utf-8', 'cache-control':'public, max-age=300'}});
 }
 
 export default {
@@ -168,6 +220,8 @@ export default {
         return run ? J(await runStatus(env, run)) : bad('없는 기록', 404);
       }
       if (url.pathname === '/top' && req.method === 'GET') return await top(url, env);
+      if (url.pathname === '/share' && req.method === 'GET') return await share(url.searchParams.get('id') || '', env);
+      if (url.pathname.startsWith('/s/') && req.method === 'GET') return await sharePage(url.pathname.slice(3), url, env);
       return bad('없는 주소', 404);
     } catch (e) {
       return bad('서버 오류: ' + (e && e.message), 500);

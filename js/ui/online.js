@@ -40,7 +40,7 @@ const Online = (() => {
       const prev = subOf(L);
       let id = prev && prev.status !== 'rejected' && prev.status !== 'error' ? prev.id : null, st;
       if (!id){
-        st = await call('POST', '/submit', {gv:GAME_VERSION, params:L.params, acts:L.acts, score:L.score});
+        st = await call('POST', '/submit', {gv:GAME_VERSION, params:L.params, acts:L.acts, score:L.score, ch:L.ch ? L.ch.id : undefined});
         if (st.error && !st.id) throw new Error(st.error);
         id = st.id; setSub(L.ts, {id, status:st.status});
       } else st = {status:'pending'};
@@ -48,7 +48,7 @@ const Online = (() => {
         st = await call('POST', '/verify', {id});
         if (onProg) onProg(st.progress || 0, st.month || 0);
       }
-      setSub(L.ts, {id, status:st.status, score:st.score, rank:st.rank, error:st.error});
+      setSub(L.ts, {id, status:st.status, score:st.score, rank:st.rank, ranked:st.ranked, group:st.group, chTotal:st.chTotal, error:st.error});
       for (const k in cache) delete cache[k];
       bust = Date.now();   // 브라우저가 들고 있는 옛 순위표 응답을 건너뛴다
       return st;
@@ -64,6 +64,9 @@ const Online = (() => {
     cache[key] = {t:Date.now(), d};
     return d;
   }
+  /* 공유: 친구가 받은 링크(메신저 미리보기 페이지)와, 그 판의 결정 기록 */
+  const shareUrl = id => `${API}/s/${id}`;
+  const share = id => call('GET', '/share?id=' + encodeURIComponent(id));
   /* 한국 시간 기준 날짜와 ISO 주 (서버와 같은 계산) */
   const today = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
   function week(dateStr){
@@ -73,5 +76,5 @@ const Online = (() => {
     const w = 1 + Math.round(((d - jan4) / 864e5 - 3 + ((jan4.getUTCDay() + 6) % 7)) / 7);
     return `${y}-W${String(w).padStart(2, '0')}`;
   }
-  return {submit, top, last, subOf, myIds, nameProblem, today, week, get busy(){ return busy; }};
+  return {submit, top, last, subOf, myIds, nameProblem, share, shareUrl, today, week, get busy(){ return busy; }};
 })();

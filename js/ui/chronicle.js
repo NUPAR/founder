@@ -285,9 +285,11 @@ const Chron = (() => {
       ${e.fresh && e.fresh.length ? `<div class="newach"><h3>새로 얻은 업적</h3>${e.fresh.map(a => `<div class="ach on">${ic(a.icon)}<div><b>${esc(a.n)}</b><small>${esc(a.d)}</small></div></div>`).join('')}</div>` : ''}
       <div class="online-box" id="online-box"></div>
       <div class="chron-acts">
-        <button class="btn primary" data-ui="card">${ic('camera', 'sm')}1면 이미지로 저장</button>
+        ${e.shared ? `<button class="btn primary" data-ui="accept">${ic('swords', 'sm')}같은 회사로 도전하기</button>
+        <button class="btn" data-ui="card">${ic('camera', 'sm')}1면 이미지로 저장</button>
+        <button class="btn ink" data-ui="title">${ic('pen', 'sm')}내 회사 차리기</button>` : `<button class="btn primary" data-ui="card">${ic('camera', 'sm')}1면 이미지로 저장</button>
         <button class="btn" data-ui="review">${ic('search', 'sm')}회사 둘러보기</button>
-        <button class="btn ink" data-ui="title">${ic('pen', 'sm')}새 회사 차리기</button>
+        <button class="btn ink" data-ui="title">${ic('pen', 'sm')}새 회사 차리기</button>`}
       </div>
       <p class="hint">시드 <b class="num">${esc(c.seed)}</b> · ${esc(c.I.name)}${c.daily ? ' · 오늘의 챌린지 ' + esc(c.daily) : ''}. 같은 시드로 다시 하면 같은 세상이 펼쳐집니다.</p>
     </aside>`;

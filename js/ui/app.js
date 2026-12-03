@@ -130,7 +130,7 @@ function render(){
   const g = $('#game'); g.dataset.sec = ui.tab; g.style.setProperty('--ic', IND_COLOR[c.ind]);
   $('#m-logo').textContent = [...c.name][0] || '?';
   $('#m-name').textContent = c.name;
-  $('#m-sub').innerHTML = `<span class="chip">${esc(c.I.name)}</span>대표 ${esc(c.founderName)}${c.cofounder && !c.cofounder.left ? ` · 공동창업 ${esc(c.cofounder.name)}` : ''} · 창업 ${c.month}개월 차`;
+  $('#m-sub').innerHTML = `<span class="chip">${esc(c.I.name)}</span>대표 ${esc(c.founderName)}${c.cofounder && !c.cofounder.left ? ` · 공동창업 ${esc(c.cofounder.name)}` : ''} · 창업 ${c.month}개월 차${Save.ch && !c.over ? ` · <span class="ch-goal">${ic('swords', 'sm')}「${esc(Save.ch.name)}」 ${num(Save.ch.score)}점에 도전 중</span>` : ''}`;
   /* 시세표: 국내 증시처럼 상승 ▲ 빨강, 하락 ▼ 파랑 */
   const d = (cur, p, f) => p == null || cur === p ? '<span class="dim">―</span>' : `<span class="${cur > p ? 'up' : 'dn'}">${cur > p ? '▲' : '▼'}${(f || won)(Math.abs(cur - p))}</span>`;
   const h = c.history, ph = h.length >= 2 ? h[h.length - 2] : null, hs = h.slice(-24);
@@ -282,15 +282,16 @@ function showEnding(){
 }
 function renderChronicle(){
   const R = ui.chron; if (!R) return showTitle();
-  const c = R.c, H = R.ch.head, parts = Chron.html(c, R.ch, {fresh:R.fresh, best:R.best});
+  const c = R.c, H = R.ch.head, parts = Chron.html(c, R.ch, {fresh:R.fresh, best:R.best, shared:!!R.shared});
   stopAuto(); closeModal(true);
   const tb = $('.toasts'); if (tb) tb.innerHTML = '';
   document.title = `${c.name} — 창업 연대기`;
   ui.onlineProg = null;
   app.innerHTML = `<div class="screen chron" id="chron">
-    <div class="mast-top"><span class="num">${ym(c.over.month)} · 제${c.over.month}호</span><span class="sp"></span><span>창업 연대기 특별판</span><span class="sp"></span>
+    <div class="mast-top"><span class="num">${ym(c.over.month)} · 제${c.over.month}호</span><span class="sp"></span><span>${R.shared ? '친구가 보낸 창업 연대기' : '창업 연대기 특별판'}</span><span class="sp"></span>
       <button class="btn ghost icon" data-ui="sound" title="소리">${ic(Sound.on ? 'sound' : 'mute')}</button></div>
     <div class="mast-band"></div>
+    ${R.shared ? `<div class="shared-band">${ic('share', 'sm')}<span><b>${esc(c.founderName)}</b> 대표가 보낸 연대기입니다. 서버가 모든 결정을 다시 재생해 확인한 기록입니다.</span><button class="btn sm" data-ui="accept">${ic('swords', 'sm')}같은 회사로 도전하기</button></div>` : ''}
     <header class="chron-head"><div class="band ${H.tone}">${esc(H.k)}</div><h1>${esc(H.t)}</h1><p class="deck">${esc(H.d)}</p>
       <p class="byline">${esc(c.name)} · ${esc(c.I.name)} · 대표 ${esc(c.founderName)}${c.cofounder ? ' · 공동창업 ' + esc(c.cofounder.name) : ''}</p></header>
     <div class="chron-grid">${parts.main}${parts.side}</div>
@@ -309,23 +310,60 @@ function rankLine(r, c){
 }
 function renderOnlineBox(){
   const el = $('#online-box'); if (!el || !ui.chron) return;
-  const c = ui.chron.c, L = Online.last();
+  const R = ui.chron, c = R.c;
+  if (R.shared) return renderChallengeBox(el, R.shared);
+  const L = Online.last();
   const mine = L && L.params && L.params.seed === c.seed && L.params.name === c.name && L.score === c.over.score;
-  let s = '<h3>온라인 랭킹</h3>';
-  if (!mine) s += '<p class="hint">이 기기에서 마지막으로 끝낸 게임만 올릴 수 있습니다.</p>';
-  else if (!(c.over.score > 0)) s += '<p class="hint">0점(파산) 기록은 순위에 오르지 않습니다. 다음 회사에서 다시 도전하세요.</p>';
+  const chal = mine && L.ch, zero = !(c.over.score > 0);
+  let s = `<h3>${chal ? '도전장 결과' : '온라인 랭킹 · 공유'}</h3>`;
+  if (!mine){ el.innerHTML = s + '<p class="hint">이 기기에서 마지막으로 끝낸 게임만 올리고 공유할 수 있습니다.</p>'; return; }
+  const sub = Online.subOf(L), np = Online.nameProblem(L.params), p = ui.onlineProg;
+  if (chal) s += compareHtml(L.ch, c);
+  if (p != null) s += `<p class="hint">${p > 0 ? `서버가 결정 ${num(L.acts.length)}개를 처음부터 다시 재생해 점수를 확인하는 중…` : '기록을 서버로 보내는 중…'}</p><div class="bar"><i style="width:${Math.round(p * 100)}%"></i></div><p class="num dim" style="margin:4px 0 0;font-size:12px">${Math.round(p * 100)}%</p>`;
+  else if (sub && sub.status === 'verified'){
+    s += `<p class="ok">${ic('check', 'sm')} 검증 완료 — <span class="num">${num(sub.score)}</span>점${zero ? ' <small class="dim">(순위표 밖)</small>' : ''}</p>`;
+    const rl = rankLine(sub.rank, c); if (rl) s += `<p class="hint">${rl}</p>`;
+    s += `<div class="rank-list" id="ch-board"></div>
+      <button class="btn primary" data-ui="share">${ic('share', 'sm')}친구에게 공유하기</button>
+      ${zero ? '' : `<button class="btn sm" data-ui="board" data-b="${c.daily ? 'daily:' + c.daily : 'all'}">${ic('rank', 'sm')}순위표 보기</button>`}`;
+  }
+  else if (np) s += `<p class="hint">${esc(np)}. 다음 회사부터 이름을 바꿔 주세요.</p>`;
   else {
-    const sub = Online.subOf(L), np = Online.nameProblem(L.params), p = ui.onlineProg;
-    if (p != null) s += `<p class="hint">${p > 0 ? `서버가 결정 ${num(L.acts.length)}개를 처음부터 다시 재생해 점수를 확인하는 중…` : '기록을 서버로 보내는 중…'}</p><div class="bar"><i style="width:${Math.round(p * 100)}%"></i></div><p class="num dim" style="margin:4px 0 0;font-size:12px">${Math.round(p * 100)}%</p>`;
-    else if (sub && sub.status === 'verified') s += `<p class="ok">${ic('check', 'sm')} 검증 완료 — <span class="num">${num(sub.score)}</span>점</p><p class="hint">${rankLine(sub.rank, c)}</p><button class="btn sm" data-ui="board" data-b="${c.daily ? 'daily:' + c.daily : 'all'}">${ic('rank', 'sm')}순위표 보기</button>`;
-    else if (np) s += `<p class="hint">${esc(np)}. 다음 회사부터 이름을 바꿔 주세요.</p>`;
-    else {
-      if (sub && (sub.status === 'rejected' || sub.status === 'error')) s += `<p class="bad" style="font-size:13px">${esc(sub.error || '올리지 못했습니다')}</p>`;
-      s += `<p class="hint">회사 「${esc(c.name)}」${josa(c.name, '과/와').slice(c.name.length)} 대표 「${esc(c.founderName)}」 이름이 공개 순위표에 올라갑니다. 서버가 모든 결정을 다시 재생해 점수를 확인합니다.</p>
-        <button class="btn primary" data-ui="submit">${ic('rank', 'sm')}${sub && sub.status === 'pending' ? '검증 이어서 하기' : '온라인 랭킹에 올리기'}</button>`;
-    }
+    if (sub && (sub.status === 'rejected' || sub.status === 'error')) s += `<p class="bad" style="font-size:13px">${esc(sub.error || '올리지 못했습니다')}</p>`;
+    const names = `회사 「${esc(c.name)}」${josa(c.name, '과/와').slice(c.name.length)} 대표 「${esc(c.founderName)}」 이름이`;
+    s += `<p class="hint">${zero ? `0점(파산) 기록은 순위표에 오르지 않지만, 친구에게 보여 줄 공유 링크는 만들 수 있습니다. ${names} 링크를 받은 사람에게 보입니다.`
+      : `${names} 공개 순위표에 올라갑니다. 올리면 친구에게 보낼 공유 링크도 생깁니다.`}${chal ? ' 올려야 도전장 순위표에 함께 오릅니다.' : ''} 서버가 모든 결정을 다시 재생해 점수를 확인합니다.</p>
+      <button class="btn primary" data-ui="submit">${ic(zero ? 'share' : 'rank', 'sm')}${sub && sub.status === 'pending' ? '검증 이어서 하기' : chal ? '도전 결과 올리기' : zero ? '공유 링크 만들기' : '온라인 랭킹에 올리기'}</button>`;
   }
   el.innerHTML = s;
+  if (sub && sub.status === 'verified' && p == null) loadChBoard(sub.group || sub.id, false);
+}
+/* 도전장 결과: 도전장을 보낸 친구와 나란히 */
+function compareHtml(h, c){
+  const me = c.over, d = me.score - h.score, dm = me.month - h.month;
+  const v = d > 0 ? ['good', `도전 성공 — ${num(d)}점 앞섰습니다`] : d < 0 ? ['bad', `도전 실패 — ${num(-d)}점 모자랐습니다`]
+    : dm > 0 ? ['good', `같은 점수, ${dm}개월 더 버텼습니다`] : dm < 0 ? ['bad', `같은 점수, ${-dm}개월 먼저 끝났습니다`] : ['', '완전히 같은 결과입니다'];
+  const row = (cls, n, f, sc, k, m) => `<div class="cmp-r ${cls}"><span><b>${esc(n)}</b><small>${esc(f)} · ${OVER_TXT[k] ? OVER_TXT[k][0] : ''} ${m}개월</small></span><span class="num">${num(sc)}</span></div>`;
+  return `<div class="cmp"><p class="cmp-v ${v[0]}">${v[1]}</p>${row('host', h.name, h.founder, h.score, h.kind, h.month)}${row('me', c.name, c.founderName, me.score, me.kind, me.month)}</div>`;
+}
+/* 친구가 보낸 연대기: 도전장 정보와 그 도전장의 순위표 */
+function renderChallengeBox(el, d){
+  const P = d.params;
+  let s = `<h3>도전장</h3><p class="hint"><b>${esc(P.founder)}</b> 대표의 「${esc(P.name)}」 — <span class="num">${num(d.score)}</span>점${d.ranked && d.rank && d.rank.all ? ` · 전체 ${d.rank.all}위` : ''}.
+    같은 세상에서 같은 조건으로 시작해, 끝나면 이 도전장의 순위표에 함께 오릅니다.</p>
+    <p class="hint">${esc(IND[P.ind].short)} · ${esc(DIFFS[P.diff].name)} · ${esc(BACKGROUNDS[P.bg].name)} · ${esc(COFOUNDERS[P.cof].name)} · 시드 <b class="num">${esc(P.seed)}</b></p>`;
+  if (d.host) s += `<p class="hint">이 판도 「${esc(d.host.name)}」의 도전장에 도전한 기록입니다.</p>`;
+  if (d.gv !== GAME_VERSION) s += '<p class="bad" style="font-size:13px">게임 버전이 바뀌어 이 도전장은 닫혔습니다.</p>';
+  el.innerHTML = s + '<div class="rank-list" id="ch-board"></div>';
+  loadChBoard(d.group || d.id, true, d.id);
+}
+async function loadChBoard(group, shared, sel){
+  if (!$('#ch-board')) return;
+  try {
+    const d = await Online.top('ch:' + group, 30), el = $('#ch-board'); if (!el) return;
+    if (d.total <= 1 && !shared){ el.innerHTML = '<p class="hint">링크를 받은 친구가 같은 회사로 도전하면 여기 도전장 순위표에 함께 오릅니다.</p>'; return; }
+    el.innerHTML = `<div class="ch-h">도전장 순위 <small class="dim">${num(d.total)}명</small></div>` + boardRows(d, Online.myIds(), group, sel);
+  } catch (e) { const el = $('#ch-board'); if (el) el.innerHTML = `<p class="hint">${esc(e.message)}</p>`; }
 }
 async function doSubmit(){
   const L = Online.last(); if (!L || Online.busy) return;
@@ -333,12 +371,77 @@ async function doSubmit(){
   const st = await Online.submit(L, p => { ui.onlineProg = p; renderOnlineBox(); });
   ui.onlineProg = null; renderOnlineBox();
   if (!st) return;
-  if (st.status === 'verified'){ Sound.play('mile'); toast(`온라인 랭킹에 올랐습니다 — 전체 ${st.rank ? st.rank.all : '?'}위`); }
+  if (st.status === 'verified'){
+    Sound.play('mile');
+    const r = st.rank || {};
+    toast(L.ch ? `도전 결과를 올렸습니다 — 도전장 ${r.ch || '?'}위` : st.ranked ? `온라인 랭킹에 올랐습니다 — 전체 ${r.all || '?'}위` : '공유 링크를 만들었습니다');
+  }
   else toast(st.error || '올리지 못했습니다', 'bad');
 }
-function boardRows(d, mine){
+/* 공유: 휴대폰은 공유 시트, 컴퓨터는 글과 링크를 복사하고 창으로도 보여 준다 */
+async function doShare(){
+  const R = ui.chron, L = Online.last(), sub = L && Online.subOf(L); if (!R || !sub || sub.status !== 'verified') return;
+  const c = R.c, url = Online.shareUrl(sub.id), r = sub.rank || {};
+  const text = L.ch ? `「${L.ch.name}」의 도전장에 도전했습니다 — ${c.name} ${num(sub.score)}점${r.ch ? ` (도전장 ${r.ch}위)` : ''}. 같은 회사로 도전해 보세요!`
+    : `${c.name} — ${num(sub.score)}점${r.all ? ` (전체 ${r.all}위)` : ''}. 파운더에서 같은 회사로 도전해 보세요!`;
+  if (navigator.share && matchMedia('(pointer:coarse)').matches){
+    try { await navigator.share({title:`파운더 — ${c.name}`, text, url}); return; } catch (e) { if (e && e.name === 'AbortError') return; }
+  }
+  const all = text + '\n' + url, copied = await copyText(all);
+  openModal(`<div class="head plain"><div><div class="kicker ink">공유 링크</div><h2>친구에게 보내기</h2></div></div>
+    <p class="hint">${copied ? '아래 글과 링크를 복사했습니다. 메신저에 붙여 넣으세요.' : '아래 글과 링크를 복사해 메신저에 붙여 넣으세요.'}
+      링크를 연 친구는 이 연대기를 그대로 읽고, 같은 회사로 도전할 수 있습니다.</p>
+    <textarea class="share-text" id="share-text" readonly rows="3">${esc(all)}</textarea>
+    <div class="foot"><button class="btn primary" data-ui="copyshare">${ic('copy', 'sm')}복사</button><button class="btn" data-ui="close">닫기</button></div>`, {close:true});
+}
+async function copyText(t){
+  try { await navigator.clipboard.writeText(t); return true; } catch (e) {}
+  try {
+    const ta = document.createElement('textarea'); ta.value = t; ta.style.cssText = 'position:fixed;opacity:0';
+    document.body.appendChild(ta); ta.select(); const ok = document.execCommand('copy'); ta.parentNode.removeChild(ta); return ok;
+  } catch (e) { return false; }
+}
+/* 공유 링크로 들어왔을 때: 서버에서 결정 기록을 받아 같은 연대기를 다시 펼친다 */
+async function openShared(id){
+  app.innerHTML = '<div class="screen"><p class="hint" style="text-align:center;padding:90px 20px">친구가 보낸 연대기를 펼치는 중…</p></div>';
+  let d;
+  try { d = await Online.share(id); }
+  catch (e) { showTitle(); toast(e.message, 'bad'); return; }
+  if (d.gv !== GAME_VERSION){ showTitle(); toast('게임 버전이 바뀌어 이 연대기는 다시 펼칠 수 없습니다.', 'bad'); return; }
+  const r = replay(d.params, d.acts);
+  if (!r.ok || !r.c.over){ showTitle(); toast('연대기를 다시 펼치지 못했습니다.', 'bad'); return; }
+  C = r.c; ui.ended = true; ui.tab = 'overview'; ui.feed = []; ui.miles = [];
+  ui.chron = {c:r.c, ch:Chron.build(r.c), fresh:[], best:false, office:Scene.snapshot(r.c), shared:d};
+  renderChronicle();
+}
+function acceptChallenge(){
+  const d = ui.chron && ui.chron.shared; if (!d) return;
+  if (d.gv !== GAME_VERSION) return toast('게임 버전이 바뀌어 이 도전장은 닫혔습니다.', 'bad');
+  const P = d.params, nm = form.name && form.name !== P.name ? form.name : NAME_IDEAS.filter(n => n !== P.name)[Math.floor(Math.random() * (NAME_IDEAS.length - 1))];
+  const T = OVER_TXT[d.kind] || ['', ''];
+  openModal(`<div class="head plain"><div><div class="kicker ink">도전장</div><h2>「${esc(P.name)}」의 ${num(d.score)}점에 도전</h2></div></div>
+    <p class="hint">같은 세상(시드 <b class="num">${esc(P.seed)}</b>)에서 같은 조건으로 시작합니다. 경기 흐름과 사건은 같지만, 무엇을 고를지는 당신의 몫입니다.</p>
+    <table class="t facts"><tr><td>업종</td><td class="r">${esc(IND[P.ind].name)}</td></tr><tr><td>난이도</td><td class="r">${esc(DIFFS[P.diff].name)}</td></tr>
+      <tr><td>창업자 이력</td><td class="r">${esc(BACKGROUNDS[P.bg].name)}</td></tr><tr><td>공동창업자</td><td class="r">${esc(COFOUNDERS[P.cof].name)}</td></tr>
+      <tr><td>상대의 결과</td><td class="r">${T[0]} · ${d.month}개월 · <b class="num">${num(d.score)}</b>점</td></tr></table>
+    <div class="names" style="margin-top:12px"><label><span class="label">대표자 성명</span><input type="text" maxlength="10" id="ch-founder" value="${esc(form.founder)}" placeholder="김창업"></label>
+      <label><span class="label">회사 이름</span><input type="text" maxlength="12" id="ch-name" value="${esc(nm)}" placeholder="오늘랩스"></label></div>
+    ${Save.read() ? '<p class="hint bad" style="margin-top:10px">진행 중인 회사가 있습니다. 도전을 시작하면 그 저장 기록은 지워집니다.</p>' : ''}
+    <div class="foot"><button class="btn primary" data-ui="chstart">${ic('swords', 'sm')}도전 시작</button><button class="btn" data-ui="close">취소</button></div>`, {close:true});
+}
+function startChallenge(){
+  const d = ui.chron && ui.chron.shared; if (!d) return;
+  const P = d.params, f = ($('#ch-founder') || {}).value, n = ($('#ch-name') || {}).value;
+  const params = {seed:P.seed, ind:P.ind, diff:P.diff, bg:P.bg, cof:P.cof, name:((n || '').trim() || '오늘랩스').slice(0, 12), founder:((f || '').trim() || '김창업').slice(0, 10), daily:''};
+  const np = Online.nameProblem(params); if (np) return toast(np, 'bad');
+  form.founder = params.founder; form.name = params.name;
+  clearShareUrl();
+  beginGame(params, {id:d.id, name:P.name, founder:P.founder, score:d.score, kind:d.kind, month:d.month});
+}
+function clearShareUrl(){ try { if (location.search) history.replaceState(null, '', location.pathname + location.hash); } catch (e) {} }
+function boardRows(d, mine, host, sel){
   if (!d.rows.length) return '<p class="hint">아직 기록이 없습니다. 첫 번째 주인공이 되어 보세요.</p>';
-  return d.rows.map((r, i) => `<div class="r ${mine.has(r.id) ? 'me' : ''}"><span class="n">${i + 1}</span><span>${esc(r.name)} <small class="dim">${esc(r.founder)} · ${IND[r.ind] ? IND[r.ind].short : ''} · ${OVER_TXT[r.kind] ? OVER_TXT[r.kind][0] : ''} ${r.month}개월</small></span><span class="s">${num(r.score)}</span></div>`).join('');
+  return d.rows.map((r, i) => `<div class="r ${mine.has(r.id) ? 'me' : ''} ${r.id === sel ? 'sel' : ''}"><span class="n">${i + 1}</span><span>${esc(r.name)}${r.id === host ? ' <em class="tag">도전장</em>' : ''} <small class="dim">${esc(r.founder)} · ${IND[r.ind] ? IND[r.ind].short : ''} · ${OVER_TXT[r.kind] ? OVER_TXT[r.kind][0] : ''} ${r.month}개월</small></span><span class="s">${num(r.score)}</span></div>`).join('');
 }
 async function loadTitleBoard(board){
   ui.tboard = board;
@@ -387,7 +490,7 @@ const COF_COLOR = {none:COL.slate, tech:COL.blue, sales:COL.orange, design:COL.p
 const DIFF_COLOR = {easy:COL.green, normal:COL.blue, hard:COL.red};
 const NAME_IDEAS = ['오늘랩스', '모퉁이', '느린바람', '첫단추', '작은불꽃', '새벽공방', '다음칸', '한걸음', '푸른점', '나무상자'];
 function showTitle(){
-  stopAuto(); C = null; ui.ended = false; ui.chron = null; closeModal(true);
+  stopAuto(); C = null; ui.ended = false; ui.chron = null; closeModal(true); clearShareUrl();
   document.title = '파운더 — 창업 시뮬레이션';
   const meta = Save.meta(), recs = Save.records(), unl = Save.unlocks(), daily = dailySpec(KST()), ach = Chron.achGot(), lastRec = !!Save.ls.get('founder.last.v1');
   if (!form.name) form.name = NAME_IDEAS[Math.floor(Math.random() * NAME_IDEAS.length)];
@@ -420,7 +523,7 @@ function showTitle(){
         <div class="submit"><button class="btn primary" data-ui="start">${ic('pen', 'sm')}신고서 제출 — 창업하기</button><span class="hint">자동 저장됩니다. 언제든 이어서 할 수 있습니다.</span></div>
       </div>
       <aside class="aside-t">
-        ${meta ? `<h3>이어하기</h3><div class="cont"><div class="nm">${esc(meta.name)}</div><div class="hint">${esc(IND[meta.ind].name)} · ${ym(meta.month)} · 현금 ${won(meta.cash)} · 월 매출 ${won(meta.mrr)}</div>
+        ${meta ? `<h3>이어하기</h3><div class="cont"><div class="nm">${esc(meta.name)}</div><div class="hint">${esc(IND[meta.ind].name)} · ${ym(meta.month)} · 현금 ${won(meta.cash)} · 월 매출 ${won(meta.mrr)}</div>${meta.ch ? `<div class="hint ch-goal">${ic('swords', 'sm')}「${esc(meta.ch.name)}」 ${num(meta.ch.score)}점에 도전 중</div>` : ''}
           <div class="row" style="margin-top:10px"><button class="btn primary" data-ui="continue">${ic('play', 'sm')}이어하기</button><button class="btn ghost sm" data-ui="discard">기록 지우기</button></div></div>` : ''}
         ${lastRec ? `<button class="btn" style="width:100%;margin-bottom:18px" data-ui="lastchron">${ic('book', 'sm')}지난 회사의 연대기 다시 보기</button>` : ''}
         <h3>내 기록</h3>
@@ -454,18 +557,24 @@ function startGame(){
   }
   const B0 = BACKGROUNDS[form.bg]; if (B0.lock && !Save.unlocks()[B0.lock]) form.bg = 'dev';
   const params = {seed, ind, diff:form.diff, bg:form.bg, cof:form.cof, name:(form.name || '오늘랩스').slice(0, 12), founder:(form.founder || '김창업').slice(0, 10), daily};
-  C = newGame(params); Save.start(params); Save.flush(C);
-  ui.feed = []; ui.miles = []; ui.mile = null; ui.tab = 'overview'; ui.ended = false; ui.feedAll = false;
+  beginGame(params, null);
+}
+/* ch: 친구의 도전장으로 시작할 때 그 판의 요약 (끝나면 나란히 비교하고 도전장 순위표에 올린다) */
+function beginGame(params, ch){
+  closeModal(true);
+  C = newGame(params); Save.start(params, ch); Save.flush(C);
+  ui.feed = []; ui.miles = []; ui.mile = null; ui.tab = 'overview'; ui.ended = false; ui.feedAll = false; ui.chron = null;
   gameShell(); feedMonth(1);
   feedAdd('pen', `<b>${esc(C.name)}</b> 법인 설립. 자본금 ${won(C.cash)}.`, '', true);
   if (C.cofounder) feedAdd('users', `${esc(C.cofounder.name)}이(가) 공동창업자로 합류했다.`, 'good');
+  if (ch) feedAdd('swords', `「${esc(ch.name)}」의 도전장 — ${esc(ch.founder)} 대표는 이 세상에서 ${num(ch.score)}점을 냈다.`, '', true);
   render(); Sound.play('page');
 }
 function continueGame(){
   const s = Save.read(); if (!s) return showTitle();
   const r = replay(s.params, s.acts);
   if (!r.ok){ toast(`저장 기록을 재생하지 못했습니다 (${r.err}). 버전이 바뀌었을 수 있습니다.`, 'bad'); return; }
-  C = r.c; Save.adopt(s.params, s.acts);
+  C = r.c; Save.adopt(s.params, s.acts, s.ch);
   ui.feed = []; ui.miles = []; ui.mile = null; ui.tab = 'overview'; ui.ended = false; ui.feedAll = false;
   gameShell();
   feedMonth(C.month);
@@ -507,6 +616,10 @@ document.addEventListener('click', e => {
     case 'submit': doSubmit(); break;
     case 'board': showBoard(b.dataset.b || 'all'); break;
     case 'tboard': loadTitleBoard(b.dataset.b || 'all'); break;
+    case 'share': doShare(); break;
+    case 'copyshare': { const t = $('#share-text'); if (t){ t.select(); copyText(t.value).then(ok => toast(ok ? '복사했습니다.' : '복사하지 못했습니다. 직접 선택해 복사해 주세요.', ok ? '' : 'bad')); } break; }
+    case 'accept': acceptChallenge(); break;
+    case 'chstart': startChallenge(); break;
     case 'form': readForm(); form[v] = w; if (v === 'seedMode' && w === 'daily') form.ind = dailySpec(KST()).ind; Sound.play('click'); showTitle(); break;
     case 'feedall': ui.feedAll = true; renderFeed(); break;
     case 'start': startGame(); break;
@@ -527,7 +640,7 @@ document.addEventListener('change', e => {
   doAct(k === 'budget' ? ['budget', ch, v] : [k, v]);
 });
 document.addEventListener('keydown', e => {
-  if (e.target.tagName === 'INPUT' && e.target.type === 'text'){ if (e.key === 'Enter' && !C) startGame(); return; }
+  if (e.target.tagName === 'INPUT' && e.target.type === 'text'){ if (e.key === 'Enter'){ if ($('#ch-name')) startChallenge(); else if (!C) startGame(); } return; }
   if (ui.modal){
     if (e.key === 'Escape' && ui.modal.kind === 'info') closeModal();
     else if (ui.modal.onKey){ ui.modal.onKey(e.key); }
@@ -547,4 +660,6 @@ document.addEventListener('pointerup', endDrag, true); document.addEventListener
 /* 모바일 브라우저는 탭을 닫지 않고 백그라운드로 보내는 일이 많다 */
 document.addEventListener('visibilitychange', () => { if (document.hidden && C && !C.over) Save.flush(C); });
 
-showTitle();
+/* 공유 링크(?s=기록id)로 들어오면 친구의 연대기부터 */
+const SHARED_ID = new URLSearchParams(location.search).get('s');
+if (SHARED_ID && /^[a-z2-9]{9}$/.test(SHARED_ID)) openShared(SHARED_ID); else showTitle();

@@ -25,18 +25,18 @@ const ips = ['1.1.1.1'];
 async function main(){
   const remote = process.argv[2] === 'remote' ? process.argv[3] : null;
   const N = remote ? 2 : (+process.argv[2] || 6);
-  let call;
+  let raw;
   if (remote){
-    call = async (method, p, body) => { const r = await fetch(remote + p, {method, headers:{'content-type':'application/json'}, body:body ? JSON.stringify(body) : undefined}); return {status:r.status, j:await r.json()}; };
+    raw = (method, p, body) => fetch(remote + p, {method, headers:{'content-type':'application/json'}, body:body ? JSON.stringify(body) : undefined, redirect:'manual'});
   } else {
     execSync();
     const mod = await import('file:///' + path.join(ROOT, 'server', 'dist', 'worker.js').replace(/\\/g, '/'));
     const env = {DB:mockD1()};
-    call = async (method, p, body) => {
-      const req = new Request('https://x' + p, {method, headers:{'content-type':'application/json', 'cf-connecting-ip':ips[0]}, body:body ? JSON.stringify(body) : undefined});
-      const r = await mod.default.fetch(req, env); return {status:r.status, j:await r.json()};
-    };
+    raw = (method, p, body) => mod.default.fetch(new Request('https://x' + p, {method, headers:{'content-type':'application/json', 'cf-connecting-ip':ips[0]}, body:body ? JSON.stringify(body) : undefined}), env);
   }
+  const call = async (method, p, body) => { const r = await raw(method, p, body); return {status:r.status, j:await r.json()}; };
+  const runAll = async body => { const s = await call('POST', '/submit', body); let st = s.j; while (st.status === 'pending') st = (await call('POST', '/verify', {id:s.j.id})).j; return st; };
+  const ids = [];
   const K = loadCore(), inds = K.IND_KEYS;
   const times = []; let ok = 0;
   for (let i = 0; i < N; i++){
@@ -53,6 +53,32 @@ async function main(){
     }
     console.log(`${ind.padEnd(8)} ${g.over.kind.padEnd(8)} ${String(g.over.month).padStart(3)}개월 점수 ${String(g.over.score).padStart(6)} 행동 ${acts.length} → ${st.status} ${st.score ?? ''} ${st.error || ''} (요청 ${steps}번) 순위 ${JSON.stringify(st.rank || '')}`);
     if (st.status === 'verified' && st.score === g.over.score) ok++;
+    ids.push({id:s.j.id, params, score:g.over.score});
+  }
+  // 도전장: 첫 판과 같은 조건으로 다른 사람이 도전
+  const host = ids[0];
+  if (host){
+    const p2 = Object.assign({}, host.params, {name:'도전자랩스', founder:'이도전'});
+    const b2 = playBot(K, p2, {botSeed:77}), g2 = K.replay(p2, b2.acts).c;
+    const st2 = await runAll({gv:K.GAME_VERSION, params:p2, acts:b2.acts, score:g2.over.score, ch:host.id});
+    console.log('도전장 도전 →', st2.status, st2.score, '도전장 순위', st2.rank && st2.rank.ch, '/', st2.chTotal, '묶음', st2.group === host.id ? '첫 판' : st2.group);
+    const p3 = Object.assign({}, p2, {name:'도전자둘', founder:'박도전'});
+    const b3 = playBot(K, p3, {botSeed:78}), g3 = K.replay(p3, b3.acts).c;
+    const st3 = await runAll({gv:K.GAME_VERSION, params:p3, acts:b3.acts, score:g3.over.score, ch:st2.id});
+    console.log('도전장의 도전장 →', st3.status, '묶음', st3.group === host.id ? '첫 판으로 묶임' : st3.group, '/', st3.chTotal);
+    const wrong = await call('POST', '/submit', {gv:K.GAME_VERSION, params:Object.assign({}, p2, {seed:'ZZZZ3'}), acts:b2.acts, score:1, ch:host.id});
+    console.log('조건이 다른 도전 →', wrong.status, wrong.j.error);
+    const chb = await call('GET', '/top?board=ch:' + host.id);
+    console.log('도전장 순위표', chb.j.total + '건', chb.j.rows.map(r => `${r.name} ${r.score}`).join(' · '));
+    const sh = await call('GET', '/share?id=' + st2.id);
+    console.log('공유 데이터 →', sh.status, sh.j.params && sh.j.params.name, '결정', sh.j.acts && sh.j.acts.length, '도전장 주인', sh.j.host && sh.j.host.name);
+    const page = await raw('GET', '/s/' + st2.id), html = await page.text();
+    console.log('미리보기 페이지 →', page.status, (html.match(/og:title" content="([^"]*)"/) || [])[1], '|', (html.match(/og:description" content="([^"]*)"/) || [])[1]);
+  }
+  const zero = ids.find(x => x.score === 0);
+  if (zero){
+    const sh = await call('GET', '/share?id=' + zero.id), allb = await call('GET', '/top?board=all&limit=100');
+    console.log('0점 기록 → 공유', sh.status, sh.j.ranked === false ? '(순위 밖)' : sh.j.ranked, '· 전체 순위표에', allb.j.rows.some(r => r.id === zero.id) ? '있음 (잘못)' : '없음');
   }
   // 조작 시도: 점수만 부풀린 제출, 행동 한 개를 바꾼 제출
   const params = {seed:'ZZZZ2', ind:'saas', diff:'normal', bg:'dev', cof:'none', name:'조작', founder:'누군가', daily:''};

@@ -363,6 +363,23 @@ figure.photo figcaption b{color:var(--red)}
 .online-box .bar>i{background:var(--teal);transition:width .3s}
 .online-box .btn{width:100%;margin-top:4px}
 .online-box .btn.primary{min-height:44px}
+.online-box #ch-board{margin:10px 0 4px}
+/* 공유 · 도전장 */
+.ch-h{font:800 13px var(--serif);color:var(--plum);border-bottom:2px solid var(--plum);padding:2px 0 4px;display:flex;justify-content:space-between;align-items:baseline}
+.rank-list .r.sel{background:color-mix(in srgb, var(--plum) 10%, transparent);box-shadow:inset 3px 0 0 var(--plum);padding-left:4px}
+.tag{font:700 10px var(--sans, inherit);font-style:normal;color:#fff;background:var(--plum);padding:1px 5px;border-radius:3px;vertical-align:1px;margin-left:3px}
+.cmp{border:1.5px solid var(--ink);background:var(--card);margin:2px 0 10px}
+.cmp-v{margin:0;padding:7px 10px;font:800 14px var(--serif);background:var(--paper3)}
+.cmp-v.good{background:var(--green);color:#fff} .cmp-v.bad{background:var(--slate);color:#fff}
+.cmp-r{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 10px;border-top:1px dotted var(--hair);font-size:13px}
+.cmp-r small{display:block;color:var(--mute);font-size:11px}
+.cmp-r .num{font:700 15px var(--mono)} .cmp-r.me{background:color-mix(in srgb, var(--gold) 14%, transparent)}
+.cmp-r.host b::after{content:'도전장';font:700 10px var(--sans, inherit);color:#fff;background:var(--plum);padding:1px 5px;border-radius:3px;margin-left:6px;vertical-align:1px}
+.shared-band{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0 0;padding:10px 14px;background:color-mix(in srgb, var(--plum) 12%, var(--card));border-left:5px solid var(--plum);font-size:14px}
+.shared-band>span{flex:1;min-width:220px}
+.share-text{width:100%;box-sizing:border-box;font:13px/1.5 var(--mono);padding:10px;border:1.5px solid var(--ink);background:var(--card);resize:none;margin-top:8px}
+.ch-goal{color:var(--plum);font-weight:700;white-space:nowrap}
+.ch-goal svg{vertical-align:-2px;margin-right:2px}
 .foot-note{font-size:11.5px;color:var(--mute);text-align:center;padding:20px 0;border-top:1px solid var(--hair);margin-top:30px}
 
 /* 마일스톤 호외 */
