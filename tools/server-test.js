@@ -135,9 +135,10 @@ async function periodTest(call, mod, env){
   const ins = db.prepare("INSERT INTO scores (id, created, score, name, founder, ind, diff, bg, cof, kind, month, seed, daily, week, gv, ch, ranked, fate, fpct, day, mon, yr) VALUES (?, ?, ?, '옛랩스', '옛대표', ?, 'normal', 'dev', 'none', 'time', 120, 'AAAA2', '', '', 'old', '', ?, ?, ?, ?, ?, ?)");
   const insR = db.prepare("INSERT INTO runs (id, created, iph, hash, gv, params, acts, status) VALUES (?, ?, 'x', ?, 'old', '{}', '[]', ?)");
   for (const f of fake){ ins.run(f.id, f.created, f.score, f.ind, f.ranked, f.fate, f.fpct, f.day, f.mon, f.yr); insR.run(f.id, f.created, 'h' + f.id, 'verified'); }
+  db.prepare("UPDATE scores SET pin = 1 WHERE id = 'old000160'").run();   // 손으로 지정한 0점 기록 → 남아야 한다
   insR.run('stalepend', now - 2 * DAY, 'hstale', 'pending'); insR.run('freshpend', now - 3600e3, 'hfresh', 'pending');
   // 규칙대로 남아야 할 것 (JS로 따로 계산)
-  const all = db.prepare('SELECT id, created, score, ind, ranked, fate, fpct, mon, yr FROM scores').all(), keep = new Set();
+  const all = db.prepare('SELECT id, created, score, ind, ranked, fate, fpct, mon, yr, pin FROM scores').all(), keep = new Set(all.filter(r => r.pin).map(r => r.id));
   const topBy = (rows, key, n, cmp) => { const g = {}; for (const r of rows) (g[key(r)] = g[key(r)] || []).push(r); for (const k in g) g[k].sort(cmp).slice(0, n).forEach(r => keep.add(r.id)); };
   const bySc = (a, b) => b.score - a.score || a.created - b.created, rk = all.filter(r => r.ranked && r.yr);
   topBy(rk, r => r.mon, 10, bySc); topBy(rk, r => r.yr, 100, bySc); topBy(rk, r => r.yr + r.ind, 20, bySc);
@@ -149,7 +150,7 @@ async function periodTest(call, mod, env){
   const runsLeft = db.prepare('SELECT id FROM runs').all().map(r => r.id);
   console.log('정리 →', JSON.stringify(res), `· 남은 기록 ${left.length}/${all.length} (규칙 계산 ${expect.length}) ${same ? '일치' : '불일치!'}`,
     '· 최근 기록 보존', before.every(id => left.includes(id)) ? '예' : '아니오!',
-    '· 오래된 0점', left.some(id => fake.find(f => f.id === id && !f.ranked)) ? '남음!' : '지움',
+    '· 오래된 0점', left.filter(id => fake.find(f => f.id === id && !f.ranked)).join(',') === 'old000160' ? '지움 (지정한 1개는 보존)' : '틀림!',
     '· 묵은 미검증', runsLeft.includes('stalepend') ? '남음!' : '지움', '· 새 미검증', runsLeft.includes('freshpend') ? '보존' : '지움!',
     '· 기록 없는 run', runsLeft.filter(id => id.startsWith('old') && !left.includes(id)).length + '개');
   const ever = await call('GET', '/top?board=all@ever&limit=3'), yr = await call('GET', '/top?board=all@yr&limit=3');

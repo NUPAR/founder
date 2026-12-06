@@ -42,7 +42,8 @@ CREATE TABLE IF NOT EXISTS scores (
   fpct REAL NOT NULL DEFAULT 0,         -- 운명 판: 평행우주를 몇 % 이겼나 (fates.js 표 기준)
   day TEXT NOT NULL DEFAULT '',          -- 올라간 날 (한국 시간) YYYY-MM-DD · 기간별 순위표와 정리에 쓴다
   mon TEXT NOT NULL DEFAULT '',          -- YYYY-MM
-  yr TEXT NOT NULL DEFAULT ''            -- YYYY
+  yr TEXT NOT NULL DEFAULT '',           -- YYYY
+  pin INTEGER NOT NULL DEFAULT 0        -- 1이면 매일 정리에서 빼고 영구 보관 (손으로 지정)
 );
 CREATE INDEX IF NOT EXISTS scores_all ON scores (score DESC);
 CREATE INDEX IF NOT EXISTS scores_ch ON scores (ch, score DESC);

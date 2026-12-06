@@ -18,6 +18,7 @@
    - 그보다 오래된 기록은 「명예의 전당」에 드는 것만 남긴다: 각 달 상위 KEEP_MON, 각 해 상위 KEEP_YR,
      각 해 업종별 상위 KEEP_IND, 각 해 운명 상위 KEEP_FATE
    - 기록이 MAX_ROWS 개를 넘으면 명예의 전당 밖의 오래된 것부터 지운다 (무료 요금제 500MB 안전장치)
+   - pin = 1 인 기록(손으로 지정)은 언제까지나 남긴다
    ===================================================================== */
 /*__CORE__*/
 
@@ -233,9 +234,9 @@ async function cleanup(env, now, dry){
     else out[k] = (await env.DB.prepare(sql).bind(...a).run()).meta.changes;
   };
   await q('unfinished', "DELETE FROM runs WHERE status != 'verified' AND created < ?", now - 864e5);
-  await q('old', `DELETE FROM scores WHERE created < ? AND id NOT IN (${HALL})`, old);
+  await q('old', `DELETE FROM scores WHERE created < ? AND pin = 0 AND id NOT IN (${HALL})`, old);
   // 안전장치: 그래도 너무 많으면 명예의 전당 밖의 오래된 것부터
-  await q('overflow', `DELETE FROM scores WHERE id NOT IN (${HALL}) AND id IN (SELECT id FROM scores ORDER BY created DESC LIMIT -1 OFFSET ${MAX_ROWS})`);
+  await q('overflow', `DELETE FROM scores WHERE pin = 0 AND id NOT IN (${HALL}) AND id IN (SELECT id FROM scores ORDER BY created DESC LIMIT -1 OFFSET ${MAX_ROWS})`);
   if (!dry) await q('runs', "DELETE FROM runs WHERE status = 'verified' AND id NOT IN (SELECT id FROM scores)");
   memo.clear();
   return out;
