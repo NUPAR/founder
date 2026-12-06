@@ -394,7 +394,7 @@ const ACTIONS = {
   neg(c, [i]){
     const p = c.pending[0]; if (!p || p.k !== 'terms') return fail('협상할 텀시트가 없습니다.');
     const o = p.offers[i]; if (!o || o.neg) return fail('이미 협상했습니다.');
-    const r = RNG(c, 'neg', c.month, p.idx, o.vc);
+    const r = RNG(c, 'neg', c.month, p.idx, o.vk || o.vc);
     if (r() < 0.5 + (c.execs.cfo ? 0.15 : 0) + (c.founder.rep - 40) / 300){ o.pre = Math.round(o.pre * 1.1 / 1e7) * 1e7; o.neg = 1; return {msg:`${o.vc}가 프리머니를 10% 올렸습니다.`, okNeg:true}; }
     p.offers.splice(i, 1);
     return {msg:`${o.vc}가 테이블을 떠났습니다.`, okNeg:false};

@@ -503,7 +503,7 @@ async function openShared(id){
 function acceptChallenge(){
   const d = ui.chron && ui.chron.shared; if (!d) return;
   if (d.gv !== GAME_VERSION) return toast('게임 버전이 바뀌어 이 도전장은 닫혔습니다.', 'bad');
-  const P = d.params, nm = form.name && form.name !== P.name ? form.name : NAME_IDEAS.filter(n => n !== P.name)[Math.floor(Math.random() * (NAME_IDEAS.length - 1))];
+  const P = d.params, nm = form.name && form.name !== P.name ? form.name : makeCompany(P.ind, P.name);
   const T = OVER_TXT[d.kind] || ['', ''];
   openModal(`<div class="head plain"><div><div class="kicker ink">도전장</div><h2>「${esc(P.name)}」의 ${num(d.score)}점에 도전</h2></div></div>
     <p class="hint">같은 세상(시드 <b class="num">${esc(P.seed)}</b>)에서 같은 조건으로 시작합니다. 경기 흐름과 사건은 같지만, 무엇을 고를지는 당신의 몫입니다.</p>
@@ -587,7 +587,23 @@ function randSeed(){ const a = new Uint32Array(5); crypto.getRandomValues(a); re
 const BG_COLOR = {dev:COL.blue, sales:COL.orange, consult:COL.slate, student:COL.teal, serial:COL.gold};
 const COF_COLOR = {none:COL.slate, tech:COL.blue, sales:COL.orange, design:COL.plum};
 const DIFF_COLOR = {easy:COL.green, normal:COL.blue, hard:COL.red};
-const NAME_IDEAS = ['오늘랩스', '모퉁이', '느린바람', '첫단추', '작은불꽃', '새벽공방', '다음칸', '한걸음', '푸른점', '나무상자'];
+/* 이름 짓기 — 대표자 · 회사 이름을 그때그때 새로 (시뮬레이션과 무관한 화면용 난수) */
+const NAME_WORDS = ['오늘랩스', '모퉁이', '느린바람', '첫단추', '작은불꽃', '새벽공방', '다음칸', '한걸음', '푸른점', '나무상자',
+  '반딧불', '징검다리', '낮달', '단비', '바람개비', '해오름', '너울', '초록별', '돌고래방', '소금빵', '들꽃', '고래상자', '봄날공장', '종이달',
+  '오두막', '골목대장', '별똥별', '모래시계', '찻잔', '연필깎이', '파도소리', '다락방', '첫눈', '도깨비불', '밤하늘', '두레박', '등대지기', '구름빵집'];
+const NAME_PRE = ['하이', '모아', '온', '리틀', '블루', '그린', '노바', '오르', '버디', '루트', '위드', '오픈', '플랜', '딥', '큐브', '피크닉',
+  '마루', '누리', '가온', '한결', '다온', '라온', '새솔', '빛', '별', '달', '숲', '바다', '산들', '포근', '반짝', '단단', '말랑', '똑똑', '부릉', '쑥쑥'];
+const NAME_SUF = {saas:['웍스', '클라우드', '데스크', '플로우', '스택', '오피스', '소프트', '랩스'], app:['톡', '노트', '메이트', '데이', '루틴', '스페이스', '앱', '로그'],
+  commerce:['마켓', '상회', '박스', '바구니', '상점', '몰', '장터', '마트'], fintech:['페이', '뱅크', '머니', '금고', '캐시', '핀', '지갑', '자산'],
+  game:['게임즈', '스튜디오', '엔터', '플레이', '픽셀', '아케이드', '팩토리', '하우스'], health:['헬스', '케어', '메디', '닥', '바이오', '클리닉', '웰', '바디']};
+const rndOf = arr => arr[Math.floor(Math.random() * arr.length)];
+function makeFounder(not){ let n; do n = rndOf(KR_LAST) + rndOf(KR_FIRST); while (n === not); return n; }
+function makeCompany(ind, not){
+  let n;
+  do n = Math.random() < 0.3 ? rndOf(NAME_WORDS) : rndOf(NAME_PRE) + rndOf(NAME_SUF[ind] || NAME_SUF.saas);
+  while (n === not || n.length > 12);
+  return n;
+}
 /* ---------- 운명 뽑기 — 출생 신고 같은 호외 한 장 ---------- */
 const FATE_BG = {dev:'개발자 출신', sales:'영업 출신', consult:'컨설턴트 출신', student:'대학 4학년'};
 const fateNo = n => '#' + String(n).padStart(3, '0');
@@ -620,6 +636,7 @@ function fateOddsHtml(S){
 function showFate(n){
   stopAuto(); C = null; closeModal(true); ui.fateN = n; { const tb = $('.toasts'); if (tb) tb.innerHTML = ''; }
   const f = fateSpec(n), diff = form.diff;
+  if (!form.own){ form.founder = makeFounder(ui.fateParams && ui.fateParams.founder); form.name = makeCompany(f.ind, ui.fateParams && ui.fateParams.name); }
   const name = (form.name || '오늘랩스').slice(0, 12), founder = (form.founder || '김창업').slice(0, 10);
   const p = ui.fateParams = {seed:f.seed, ind:f.ind, diff, bg:f.bg, cof:f.cof, name, founder, daily:'', fate:n};
   Universe.start(p);
@@ -631,7 +648,7 @@ function showFate(n){
     <div class="mast-band"></div>
     <div class="fate-paper">
       ${L(0, `<div class="kicker">운명 ${fateNo(n)} · ${esc(DIFFS[diff].name)}</div>`)}
-      <h1 class="fate-h">${L(1, `${START_YEAR}년 1월,`)}${L(2, `${esc(FATE_BG[f.bg])} <u>${esc(founder)}</u> 대표가`)}${L(3, `<em style="--tc:${IND_COLOR[f.ind]}">${ic(I.icon)}${esc(I.name)}</em> 회사 「${esc(name)}」${esc(josa(name, '을/를').slice(name.length))} 차립니다.`)}</h1>
+      <h1 class="fate-h">${L(1, `${START_YEAR}년 1월,`)}${L(2, `${esc(FATE_BG[f.bg])} <u id="fate-founder">${esc(founder)}</u> 대표가`)}${L(3, `<em style="--tc:${IND_COLOR[f.ind]}">${ic(I.icon)}${esc(I.name)}</em> 회사 <span id="fate-name">「${esc(name)}」${esc(josa(name, '을/를').slice(name.length))}</span> 차립니다.`)}</h1>
       ${L(4, `<p class="fate-cof">${esc(cofLine)} <span class="dim">${esc(BACKGROUNDS[f.bg].desc)}</span></p>`)}
       <div class="fate-grid">
         ${L(5, `<div class="label">세상 예보</div><ul class="fc">${fc.map(x => `<li class="${x.tone}">${esc(x.t)}</li>`).join('')}</ul>`, 'fate-fc')}
@@ -640,13 +657,23 @@ function showFate(n){
       ${R ? L(7, `<div class="label">출발선</div><div class="big">운명 ${FATE_N}개 가운데 <b>상위 ${R.sp}%</b></div><div class="track"><i style="left:${R.sp}%"></i><span>좋은 운명</span><span>나쁜 운명</span></div>`, 'fate-start') : ''}
       ${L(8, `<div id="fate-proph">${P ? prophHtml(P) : ''}</div>`, 'fate-proph')}
       ${L(9, `<p class="hint">이 운명의 판은 「운명」 순위표에 오릅니다. 그곳에선 점수가 아니라 <b>평행우주를 몇 % 이겼는지</b>로 순위를 매깁니다 — 나쁜 운명을 뒤집을수록 높이 오릅니다.</p>
-        <div class="fate-acts"><button class="btn primary" data-ui="fatego">${ic('pen', 'sm')}이 운명으로 창업하기</button><button class="btn" data-ui="fate">${ic('dice', 'sm')}다시 뽑기</button><button class="btn ghost" data-ui="title">직접 고르기</button></div>`)}
+        <div class="fate-acts"><button class="btn primary" data-ui="fatego">${ic('pen', 'sm')}이 운명으로 창업하기</button><button class="btn" data-ui="fate">${ic('dice', 'sm')}다시 뽑기</button><button class="btn ghost" data-ui="fatenames">${ic('pen', 'sm')}이름만 새로 짓기</button><button class="btn ghost" data-ui="title">직접 고르기</button></div>`)}
     </div>
     <div class="foot-note">파운더 · 이지민 제작 · 모든 회사와 인물은 가상입니다</div>
   </div>`;
   window.scrollTo(0, 0); Sound.play('page');
   fateCountUp();
   ui.fateTimers = [700, 1600, 2400].map((t, i) => setTimeout(() => { if ($('.fate-screen')) Sound.play(['tick', 'tick', 'notice'][i]); }, t));
+}
+/* 운명은 그대로 두고 대표자 · 회사 이름만 다시 */
+function renameFate(){
+  const p = ui.fateParams; if (!p) return;
+  form.own = false; p.founder = form.founder = makeFounder(p.founder); p.name = form.name = makeCompany(p.ind, p.name);
+  const fe = $('#fate-founder'), ne = $('#fate-name'), pe = $('#fate-proph');
+  if (fe) fe.textContent = p.founder;
+  if (ne) ne.textContent = `「${p.name}」${josa(p.name, '을/를').slice(p.name.length)}`;
+  if (pe && pe.innerHTML){ const P = prophecy(p); if (P) pe.innerHTML = prophHtml(P); }
+  Sound.play('tick');
 }
 function prophHtml(P){ return `<div class="kicker">창간호 예언</div><p>「${esc(P.t)}」</p><small>${esc(P.s)} <b>평행우주 ${P.p}%</b></small>`; }
 /* 숫자가 0에서 올라간다 (줄이 나타나는 때에 맞춰) */
@@ -669,7 +696,8 @@ function showTitle(){
   stopAuto(); C = null; { const tb = $('.toasts'); if (tb) tb.innerHTML = ''; } ui.ended = false; ui.chron = null; closeModal(true); clearShareUrl();
   document.title = '파운더 — 창업 시뮬레이션';
   const meta = Save.meta(), recs = Save.records(), unl = Save.unlocks(), daily = dailySpec(KST()), ach = Chron.achGot(), lastRec = !!Save.ls.get('founder.last.v1');
-  if (!form.name) form.name = NAME_IDEAS[Math.floor(Math.random() * NAME_IDEAS.length)];
+  if (!form.name) form.name = makeCompany(form.ind);
+  if (!form.founder) form.founder = makeFounder();
   const opt = (k, v, t, d, extra, locked, col) => `<button class="opt ${form[k] === v ? 'on' : ''} ${locked ? 'locked' : ''}" data-ui="form:${k}:${v}"${locked ? ' disabled' : ''}${col ? ` style="--oc:${col}"` : ''}><span class="t">${t}</span><span class="d">${d}</span>${extra || ''}</button>`;
   const indLocked = form.seedMode === 'daily';
   app.innerHTML = `<div class="screen title">
@@ -685,14 +713,14 @@ function showTitle(){
       <div class="fb-r">
         <div class="seg">${Object.values(DIFFS).map(d => `<button class="${form.diff === d.key ? 'on' : ''}" data-ui="form:diff:${d.key}">${esc(d.name)}</button>`).join('')}</div>
         <button class="btn primary" data-ui="fate">${ic('dice', 'sm')}운명 뽑기</button>
-        <span class="hint">대표자 · 회사 이름은 아래 신고서 01번을 씁니다.</span>
+        <span class="hint">${form.own ? '대표자 · 회사 이름은 신고서 01번에 직접 쓴 이름을 씁니다.' : '뽑을 때마다 대표자 · 회사 이름도 새로 짓습니다.'}</span>
       </div>
     </section>
     <div class="title-grid">
       <div class="form">
         <h2>창업 신고서</h2>
         <p class="lede">빈칸을 채우면 첫 달이 시작됩니다. 모든 선택은 기록되고, 같은 시드라면 언제나 같은 세상이 펼쳐집니다.</p>
-        <div class="field"><span class="no">01</span><div><div class="q">대표자와 상호</div>
+        <div class="field"><span class="no">01</span><div><div class="q">대표자와 상호 <button class="btn ghost sm" data-ui="rename">${ic('dice', 'sm')}새로 짓기</button></div>
           <div class="names"><label><span class="label">대표자 성명</span><input type="text" maxlength="10" id="f-founder" value="${esc(form.founder)}" placeholder="김창업"></label>
           <label><span class="label">회사 이름</span><input type="text" maxlength="12" id="f-name" value="${esc(form.name)}" placeholder="오늘랩스"></label></div></div></div>
         <div class="field"><span class="no">02</span><div><div class="q">업종${indLocked ? '<small>오늘의 챌린지는 업종이 정해져 있습니다</small>' : ''}</div>
@@ -814,17 +842,20 @@ document.addEventListener('click', e => {
     case 'copyshare': { const t = $('#share-text'); if (t){ t.select(); copyText(t.value).then(ok => toast(ok ? '복사했습니다.' : '복사하지 못했습니다. 직접 선택해 복사해 주세요.', ok ? '' : 'bad')); } break; }
     case 'accept': acceptChallenge(); break;
     case 'chstart': startChallenge(); break;
-    case 'form': readForm(); form[v] = w; if (v === 'seedMode' && w === 'daily') form.ind = dailySpec(KST()).ind; Sound.play('click'); showTitle(); break;
+    case 'form': readForm(); form[v] = w; if (v === 'seedMode' && w === 'daily') form.ind = dailySpec(KST()).ind; if (!form.own && (v === 'ind' || v === 'seedMode')) form.name = makeCompany(form.ind, form.name); Sound.play('click'); showTitle(); break;
     case 'feedall': ui.feedAll = true; renderFeed(); break;
     case 'start': startGame(); break;
     case 'fate': drawFate(); break;
     case 'fatego': startFate(); break;
+    case 'fatenames': renameFate(); break;
+    case 'rename': form.own = false; form.founder = makeFounder(form.founder); form.name = makeCompany(form.ind, form.name); { const a = $('#f-founder'), b = $('#f-name'); if (a) a.value = form.founder; if (b) b.value = form.name; } Sound.play('tick'); break;
     case 'continue': continueGame(); break;
     case 'discard': if (confirm('저장된 회사를 지울까요?')){ Save.clear(); showTitle(); } break;
   }
 });
 document.addEventListener('input', e => {
-  const el = e.target; if (!el.dataset || !el.dataset.set) return;
+  const el = e.target;
+  if (el.id === 'f-founder' || el.id === 'f-name') form.own = true; if (!el.dataset || !el.dataset.set) return;
   fillRange(el);
   const sh = $(`[data-show="${el.dataset.set}"]`), v = +el.value;
   if (sh) sh.textContent = el.dataset.set === 'maint' ? v + '%' : won(v);

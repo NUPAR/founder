@@ -422,7 +422,7 @@ function makeOffers(c){
     const t = types[i], rng = {clean:[0.85, 1.0], lead:[0.95, 1.12], structured:[1.15, 1.35]}[t];
     const pre = Math.round(val * (rng[0] + (rng[1] - rng[0]) * r()) / 1e7) * 1e7;
     const amount = Math.round(pre * (R.raise[0] + (R.raise[1] - R.raise[0]) * r()) / 1e7) * 1e7;
-    offers.push({vc:vcs[i].n, style:vcs[i].s, type:t, pre, amount, pref:t === 'structured' ? (r() < 0.5 ? 1.5 : 2) : 1, board:t !== 'clean', neg:0});
+    offers.push({vc:vcName(c, vcs[i]), vk:vcs[i].n, style:vcs[i].s, type:t, pre, amount, pref:t === 'structured' ? (r() < 0.5 ? 1.5 : 2) : 1, board:t !== 'clean', neg:0});
   }
   return offers;
 }

@@ -29,9 +29,10 @@ function initRivals(c){
   const r = RNG(c, 'rivals'), I = c.I;
   const names = shuffle(r, I.rivalNames.slice());
   const giant = rpick(r, GIANTS) + ' ' + I.giantSuffix;
+  const pretty = shuffle(RNG(c, 'rvn'), I.rivalNames.concat(I.rivalMore || []));
   c.rivals = ['cheap', 'tech', 'giant'].map((type, i) => {
     const T = RIVAL_TYPES[type];
-    return {id:'r' + i, name:type === 'giant' ? giant : names[i], type,
+    return {id:'r' + i, name:type === 'giant' ? giant : pretty[i] || names[i], type,
       enter:T.enter[0] + Math.floor(r() * (T.enter[1] - T.enter[0] + 1)),
       alive:true, entered:false, cust:0, q:T.q[0] + r() * (T.q[1] - T.q[0]), b:T.b0,
       price:Math.round(I.market * T.price / I.pStep) * I.pStep,

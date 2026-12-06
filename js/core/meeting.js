@@ -66,7 +66,7 @@ const MTG_CARD = {
 function mtgDirectors(c, type, arc){
   if (type === 'agm') return [{name:arc.buyer, style:'raider'}, {name:'소액주주 대표', style:'retail'}, {name:'연기금 운용역', style:'pension'}];
   const dirs = c.holders.filter(h => h.type === 'investor' && h.board && h.shares > 0).slice(-3).map(h => ({name:h.name, style:h.style || 'friendly'}));
-  if (dirs.length < 2) dirs.push({name:'사외이사 박 교수', style:'outside'});
+  if (dirs.length < 2) dirs.push({name:'사외이사 ' + rpick(RNG(c, 'outside'), KR_LAST) + ' 교수', style:'outside'});
   return dirs;
 }
 /* 이번 차례: 누가 무엇으로 공격하나 · 내 손의 카드 4장 (증거 2 · 정공법 · 병맛) */
