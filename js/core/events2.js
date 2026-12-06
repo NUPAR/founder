@@ -333,6 +333,66 @@ defEvents([
     now:c => { c.flags.policy = 1; c.bonus.policy = (c.bonus.policy || 0) + 2e8; return ''; }},
 ]);
 
+/* ---------- 벼랑 끝: 현금·대출을 다 쓰고 파산하기 직전 (endMonth 가 띄움, 난이도별 횟수 제한) ---------- */
+defEvents([
+  {id:'brink', cat:'money', icon:'alert', tone:'bad', w:() => 0, cue:'crash',
+    init:c => {
+      const need = Math.ceil(-c.cash / 1e6) * 1e6, L = c.last, burn = Math.max(0, -(L ? L.net : 0));
+      // 구조조정: 직군마다 40%, 임원 전원, 광고 중단 (마지막 한 명은 남긴다)
+      const cut = {}; let nCut = 0;
+      for (const k of ROLE_KEYS){ cut[k] = Math.round(c.staff[k] * 0.4); nCut += cut[k]; }
+      while (nCut > 0 && c.staffTotal - nCut < 1){ const k = ROLE_KEYS.find(x => cut[x] > 0); cut[k]--; nCut--; }
+      const execs = Object.keys(c.execs);
+      let sev = 0, saved = 0;
+      for (const k of ROLE_KEYS){ sev += cut[k] * ROLES[k].salary * c.salaryLevel * 0.5; saved += cut[k] * (ROLES[k].salary * c.salaryLevel * 1.1 + 4e5); }
+      for (const k of execs){ sev += EXECS[k].salary; saved += EXECS[k].salary * 1.1; }
+      saved += c.totalSpend();
+      const newBurn = Math.max(0, burn - saved), loan = Math.ceil((need + sev + newBurn * 3) / 1e7) * 1e7;
+      const hasInv = c.holders.some(h => h.type === 'investor' && h.shares > 0);
+      const bridge = hasInv ? {amt:Math.ceil((need + burn * 4) / 1e7) * 1e7, pre:Math.max(2e8, Math.round(c.valuation() * 0.35 / 1e7) * 1e7)} : null;
+      const own = Math.max(0, c.personal) + (c.bg === 'student' ? 3e7 : 1e8);
+      return {need, burn, cut, nCut, execs, sev:Math.round(sev), newBurn:Math.round(newBurn), loan, bridge, own:Math.round(own),
+        left:(DIFFS[c.diff].rescue || 0) - (c.flags.rescues || 0)};
+    },
+    title:'벼랑 끝',
+    text:(c, d) => `통장 잔고가 <b>${won(d.need)}</b> 모자랍니다. 정책자금·은행 대출도 한도까지 다 썼습니다. 이대로면 이번 달 회사 문을 닫아야 합니다.<br>
+      <small>지난달 적자 ${won(d.burn)}. 이런 기회는 ${d.left > 0 ? `이번 게임에서 ${d.left}번 더 있습니다` : '이번이 마지막입니다'} (${DIFFS[c.diff].name}). 다음에 또 돈이 떨어지면 그대로 파산합니다.</small>`,
+    choices:(c, d) => {
+      const list = [];
+      list.push({label:'구조조정과 긴급 정책자금',
+        desc:`직원 ${d.nCut}명${d.execs.length ? `·임원 ${d.execs.length}명` : ''} 내보내기 · 광고 중단 · 위로금 ${won(d.sev)} · 긴급 대출 ${won(d.loan)} (줄인 비용으로 약 3개월) · 사기 -20 · 평판 -8`,
+        run:() => {
+          for (const k of ROLE_KEYS) c.staff[k] = Math.max(0, c.staff[k] - (d.cut[k] || 0));
+          for (const k of d.execs) delete c.execs[k];
+          for (const k in c.budgets) c.budgets[k] = 0;
+          c.bonus.policy = (c.bonus.policy || 0) + d.loan; c.loans.policy += d.loan; c.cash += d.loan - d.sev;
+          c.morale -= 20; c.founder.rep -= 8; c.brand -= 3; c.board.conf -= 10;
+          c.flags.layoffs += d.nCut; c.flags.bigLayoff = Math.max(c.flags.bigLayoff, d.nCut); c.flags.crises++;
+          story(c, 'crisis', d.nCut ? `돈이 바닥난 날, 직원 ${d.nCut}명을 내보내고 긴급 정책자금으로 버텼다` : '돈이 바닥난 날, 모든 비용을 끊고 긴급 정책자금으로 버텼다', 3, 'bad');
+          return '남은 사람들의 얼굴을 한 명씩 보며 다시 시작하자고 말했습니다.';
+        }});
+      if (d.bridge) list.push({label:'기존 투자자의 브리지 투자',
+        desc:`${won(d.bridge.amt)} 유치 · 프리머니 ${won(d.bridge.pre)} (헐값) · 2배 우선 청산권 · 이사회 신뢰 -25`,
+        run:() => {
+          const lead = c.holders.filter(h => h.type === 'investor' && h.shares > 0).pop(), vc = lead ? lead.name : '기존 투자자';
+          c.issue(`${vc} (브리지)`, '브리지', d.bridge.pre, d.bridge.amt, 2, false, lead ? lead.style : 'profit');
+          c.rounds.push({name:'브리지', month:c.month, pre:d.bridge.pre, amount:d.bridge.amt, vc, pref:2});
+          c.board.conf -= 25; c.founder.rep -= 4; c.flags.crises++;
+          story(c, 'crisis', `파산 직전, ${josa(vc, '이/가')} 헐값에 브리지 투자 ${won(d.bridge.amt)}을 넣었다`, 3, 'bad');
+          return '살았습니다. 대신 회사의 큰 몫이 넘어갔습니다.';
+        }});
+      if (d.own >= d.need) list.push({label:'사재를 턴다',
+        desc:`모아 둔 돈과 집 담보 대출 ${won(d.own)} 투입 · 개인 자산이 그만큼 줄어 점수에서 빠집니다 · 체력 -15`,
+        run:() => {
+          c.cash += d.own; c.personal -= d.own; c.founder.energy -= 15; c.flags.crises++;
+          story(c, 'life', '파산 직전, 모아 둔 돈과 집을 담보로 받은 대출을 회사에 넣었다', 3, 'bad');
+          return '가족에게는 아직 말하지 못했습니다.';
+        }});
+      list.push({label:'파산을 받아들인다', desc:'회사를 정리합니다 · 0점', run:() => { c.over = {kind:'bankrupt'}; return '회사를 정리하기로 했습니다.'; }});
+      return list;
+    }},
+]);
+
 /* ---------- 이벤트 띄우기 · 고르기 ---------- */
 function pushEvent(c, id, d){
   const ev = EV[id]; if (!ev) return;

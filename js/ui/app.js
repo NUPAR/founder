@@ -33,8 +33,9 @@ function closeModal(silent){
 }
 
 /* ---------- 행동 실행 ---------- */
-function doAct(a, quiet){
+function doAct(a, quiet, sure){
   if (!C || C.over) return null;
+  if (!quiet && !sure && !C.pending.length && riskCheck(a)) return null;
   const r = act(C, a);
   if (!r.ok){ if (!quiet) toast(r.msg, 'bad'); return r; }
   Save.push(a, C);
@@ -53,6 +54,19 @@ function doAct(a, quiet){
   }
   render();
   return r;
+}
+/* 채용·임원·사무실·핵심 인재 결정이 런웨이를 3개월 아래로 떨어뜨리면 한 번 묻는다 (막지는 않는다) */
+function riskCheck(a){
+  const im = actImpact(C, a); if (!im) return false;
+  const before = rwEff(C), after = rwEff(C, im.up, im.burn);
+  if (!(after < 3 && after < before - 0.05)) return false;
+  ui.riskAct = a; stopAuto();
+  openModal(`${evHead('alert', 'bad', '런웨이 경고', '이대로면 3개월 안에 돈이 떨어집니다')}<div class="body">
+      <p><b>${esc(im.what)}</b> — 당장 ${won(im.up)}, 다달이 ${won(im.burn)}이 더 나갑니다.</p>
+      <table class="t facts"><tr><td>지금 런웨이</td><td class="r num">${rwTxt(before)}</td></tr><tr><td>이 결정 후 런웨이</td><td class="r num bad">${rwTxt(after)}</td></tr></table>
+      <p class="hint" style="margin-top:8px">현금에 남은 대출 한도까지 더해 지난달 적자로 나눈 기간입니다. 매출이 늘면 길어지고, 투자를 받으면 다시 넉넉해집니다.</p></div>
+    <div class="foot"><button class="btn" data-ui="close">그만두기</button><button class="btn primary" data-ui="riskok">그래도 진행</button></div>`, {kind:'info', cat:'money', close:true});
+  return true;
 }
 function nextMonth(){
   if (!C || C.over || ui.modal) return;
@@ -121,7 +135,7 @@ function gameShell(){
 }
 function render(){
   if (!C || !$('#game')) return;
-  const c = C, L = c.last, prev = c.prevLast, rw = c.runway(), val = c.valuation();
+  const c = C, L = c.last, prev = c.prevLast, rw = rwEff(c), onLoan = c.runway() < 1 && loanRoom(c) > 0, val = c.valuation();
   document.title = `${c.name} — 파운더`;
   $('#m-issue').textContent = `제${c.month}호 · ${ym(c.month)}`;
   const cl = climateLabel(c.Wm); $('#m-climate').innerHTML = `<span class="clim ${cl.tone}">${cl.t}</span>`;
@@ -139,7 +153,7 @@ function render(){
     ['월 매출', won(c.mrr), ph ? d(c.mrr, ph.mrr) : '', COL.blue, hs.map(x => x.mrr)],
     [c.I.who, num(c.customers), L ? d(L.newC - L.lost, 0, num) : '', COL.teal, hs.map(x => x.customers)],
     ['월 순이익', L ? won(L.net) : '—', L ? `<span class="dim">EBITDA ${won(L.ebitda)}</span>` : '', COL.green, hs.map(x => x.net)],
-    ['런웨이', rwTxt(rw), rw < 6 ? '<span class="bad">위험</span>' : rw === Infinity ? '<span class="good">자립</span>' : '<span class="dim">버틸 수 있는 기간</span>', COL.orange, null],
+    ['런웨이', rwTxt(rw), rw < 6 ? `<span class="bad">위험${onLoan ? ' · 대출로 버팀' : ''}</span>` : rw === Infinity ? '<span class="good">자립</span>' : `<span class="dim">${onLoan ? '대출로 버티는 중' : '대출 한도 포함'}</span>`, COL.orange, null],
     ['기업가치', won(val), `<span class="dim">ARR ×${c.valMultiple().total.toFixed(1)}</span>`, COL.plum, null],
     ['내 지분', pct(c.founderPct()), `<span class="dim">${won(val * c.founderPct())}</span>`, COL.red, null],
   ];
@@ -604,6 +618,7 @@ document.addEventListener('click', e => {
     case 'speed': setSpeed(+v); break;
     case 'tab': setTab(v); break;
     case 'close': closeModal(); break;
+    case 'riskok': { const a = ui.riskAct; ui.riskAct = null; closeModal(true); if (a){ Sound.play('click'); doAct(a, false, true); flow(); } break; }
     case 'pick': pickEvent_(+v); break;
     case 'terms': answer(['choose', +v]); break;
     case 'angel': answer(['choose', +v]); break;

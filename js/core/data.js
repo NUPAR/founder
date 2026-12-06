@@ -2,7 +2,7 @@
 /* =====================================================================
    CORE / DATA — 밸런스 상수와 공용 도우미 (DOM 없음 · 서버와 공유)
    ===================================================================== */
-const GAME_VERSION = '1.0';
+const GAME_VERSION = '1.1';   // 1.1: 파산 직전 「벼랑 끝」 결정
 const MAX_MONTHS = 120, START_YEAR = 2027, START_CASH = 5e7;
 
 /* ---------- 도우미 ---------- */
@@ -90,9 +90,9 @@ const IND = {
 const IND_KEYS = Object.keys(IND);
 
 const DIFFS = {
-  easy:   {key:'easy',   name:'쉬움',   cash:1.6, score:0.7, evBad:0.75, desc:'자본금 8,000만 · 악재 적음 · 점수 ×0.7'},
-  normal: {key:'normal', name:'보통',   cash:1,   score:1,   evBad:1,    desc:'자본금 5,000만 · 점수 ×1.0'},
-  hard:   {key:'hard',   name:'어려움', cash:0.6, score:1.3, evBad:1.3,  desc:'자본금 3,000만 · 악재 많음 · 점수 ×1.3'},
+  easy:   {key:'easy',   name:'쉬움',   cash:1.6, score:0.7, evBad:0.75, rescue:2, desc:'자본금 8,000만 · 악재 적음 · 파산 직전 기회 2번 · 점수 ×0.7'},
+  normal: {key:'normal', name:'보통',   cash:1,   score:1,   evBad:1,    rescue:1, desc:'자본금 5,000만 · 파산 직전 기회 1번 · 점수 ×1.0'},
+  hard:   {key:'hard',   name:'어려움', cash:0.6, score:1.3, evBad:1.3,  rescue:1, desc:'자본금 3,000만 · 악재 많음 · 파산 직전 기회 1번 · 점수 ×1.3'},
 };
 
 /* ---------- 창업자 배경 · 공동창업자 ---------- */

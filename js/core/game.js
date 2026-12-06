@@ -88,7 +88,14 @@ function endMonth(c){
     const id = pickEvent(c); if (id) pushEvent(c, id);
   }
   c.clampStats();
-  if (c.cash < 0 && !coverShortfall(c)) c.over = {kind:'bankrupt'};
+  if (c.cash < 0 && !coverShortfall(c)){
+    // 대출까지 다 쓴 날: 난이도마다 정해진 횟수만큼 「벼랑 끝」 결정을 먼저 내린다 (아니면 파산)
+    if ((c.flags.rescues || 0) < (DIFFS[c.diff].rescue || 0)){
+      c.flags.rescues = (c.flags.rescues || 0) + 1;
+      pushEvent(c, 'brink');
+      const i = c.pending.findIndex(p => p.id === 'brink'); if (i > 0) c.pending.unshift(c.pending.splice(i, 1)[0]);
+    } else c.over = {kind:'bankrupt'};
+  }
   if (!c.over && c.month >= MAX_MONTHS) c.over = {kind:'time'};
   if (c.over) return finalize(c);
   c.month++;

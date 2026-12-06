@@ -378,6 +378,8 @@ figure.photo figcaption b{color:var(--red)}
 .shared-band{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0 0;padding:10px 14px;background:color-mix(in srgb, var(--plum) 12%, var(--card));border-left:5px solid var(--plum);font-size:14px}
 .shared-band>span{flex:1;min-width:220px}
 .share-text{width:100%;box-sizing:border-box;font:13px/1.5 var(--mono);padding:10px;border:1.5px solid var(--ink);background:var(--card);resize:none;margin-top:8px}
+.impact{font:12px var(--mono);color:var(--orange);margin-top:3px}
+.rw-after{font-size:12px} .rw-after .bad{color:var(--red);font-weight:700} .rw-after .gold{color:var(--gold);font-weight:700}
 .note-x{display:flex;gap:8px;align-items:flex-start;margin:4px 0 8px;padding:8px 10px;font-size:12.5px;line-height:1.5;background:color-mix(in srgb, var(--orange) 12%, var(--card));border-left:4px solid var(--orange)}
 .note-x svg{flex:none;margin-top:2px;color:var(--orange)}
 .ch-goal{color:var(--plum);font-weight:700;white-space:nowrap}

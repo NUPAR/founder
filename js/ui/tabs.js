@@ -15,6 +15,44 @@ function sec(title, body, right){ return `<section class="sec"><h2>${title}<span
 const sgn = (x, f) => (x > 0 ? '+' : x < 0 ? '−' : '') + (f || won)(Math.abs(x));
 const toneOf = x => x > 0 ? 'good' : x < 0 ? 'bad' : '';
 const rwTxt = rw => rw === Infinity ? '흑자' : rw >= 99 ? '99+개월' : rw.toFixed(1) + '개월';
+/* 화면에 보여 주는 런웨이: 현금이 모자라면 정책자금·은행·벤처 대출이 자동으로 메우므로 남은 대출 한도까지 친다.
+   (게임 규칙 쪽 c.runway() 는 이사회 평가에 쓰이므로 그대로 둔다) */
+function loanRoom(c){ let s = 0; for (const l of LOANS) s += Math.max(0, l.limit(c) - c.loans[l.id]); return s; }
+/* 지난달 순이익에, 그 뒤로 바뀐 고정비(감원·이사·광고 중단 등)를 반영한 값 */
+function costNow(c){
+  const hc = c.headcount;
+  return c.payroll() * 1.1 + hc * [0, 3e5, 8e5][c.welfare] + 3e6 + hc * 4e5 + OFFICES[c.office].rent + c.totalSpend();
+}
+function monthlyNet(c){
+  const l = c.last; if (!l) return c.burnEstimate();
+  return l.net + (l.payroll + l.welfare + l.other + l.rent + l.mkt) - costNow(c);
+}
+function rwEff(c, up, burn){
+  const net = monthlyNet(c) - (burn || 0);
+  if (net >= 0) return Infinity;
+  return Math.max(0, c.cash + c.treasuryTotal() + loanRoom(c) - (up || 0)) / -net;
+}
+/* 행동 하나가 드는 돈: up = 당장 나가는 돈, burn = 다달이 늘어나는 비용 */
+function actImpact(c, a){
+  const welf = [0, 3e5, 8e5][c.welfare];
+  if (a[0] === 'hire'){ const R = ROLES[a[1]], n = Math.min(a[2], c.hireCapacity()); if (!R || n <= 0) return null;
+    return {up:n * R.salary * c.salaryLevel * 0.5, burn:n * (R.salary * c.salaryLevel * 1.1 + 4e5 + welf), what:`${R.label} ${n}명 채용`}; }
+  if (a[0] === 'exec'){ const E = EXECS[a[1]]; if (!E) return null; return {up:E.salary * 2, burn:E.salary * 1.1 + 4e5 + welf, what:`${E.name} 영입`}; }
+  if (a[0] === 'office'){ const nx = OFFICES[c.office + 1]; if (!nx) return null; return {up:nx.cost, burn:nx.rent - OFFICES[c.office].rent, what:`${nx.name}로 이전`}; }
+  if (a[0] === 'talent'){ const t = c.tpool[a[1]]; if (!t) return null; return {up:talentSigning(t), burn:t.salary * 1.1 + 4e5 + welf, what:`${t.name} 영입`}; }
+  return null;
+}
+/* "월 −1,800만 · 런웨이 4.1 → 2.3개월" */
+function rwArrow(c, a){
+  const im = actImpact(c, a); if (!im) return '—';
+  const af = rwEff(c, im.up, im.burn);
+  return `<span class="${af < 3 ? 'bad' : af < 6 ? 'gold' : ''}">${rwTxt(af)}</span>`;
+}
+function impactTxt(c, a){
+  const im = actImpact(c, a); if (!im) return '';
+  const b = rwEff(c), af = rwEff(c, im.up, im.burn);
+  return `월 −${won(im.burn)}${im.up ? ` · 당장 ${won(im.up)}` : ''} · 런웨이 ${rwTxt(b)} → ${rwTxt(af)}`;
+}
 const lvDots = n => `<span class="lv">${[1, 2, 3, 4, 5].map(i => `<i class="${i <= n ? 'on' : ''}"></i>`).join('')}</span>`;
 const unitOf = c => c.I.unit;
 const COL = {red:'#cf3420', blue:'#1f5fae', green:'#13805a', gold:'#c4870a', orange:'#e2682b', plum:'#7c3f9c', teal:'#0b8793', rose:'#c63d6c', slate:'#4c5c6e', brown:'#8a5a2b', ink:'#1a1814'};
@@ -23,13 +61,13 @@ const chartCard = (t, v, col, svg) => `<div class="chart-card" style="--tc:${col
 
 /* ---------- 1면 머리기사 ---------- */
 function headline(c, ui){
-  const L = c.last, rw = c.runway(), h = c.history, n = h.length;
+  const L = c.last, rw = rwEff(c), h = c.history, n = h.length;
   const g = n >= 2 && h[n - 2].mrr > 0 ? h[n - 1].mrr / h[n - 2].mrr - 1 : 0;
   if (ui.mile){ const M = MILESTONES.find(x => x.id === ui.mile); if (M) return {k:'호외', t:`${c.name}, ${M.name}`, s:`창업 ${c.month - 1}개월 만의 일이다.`}; }
   if (c.raising) return {k:'투자', t:`${c.name}, ${ROUNDS[c.raising.idx].name} 투자 유치 착수`, s:`투자사들과 미팅이 이어지고 있다. 결과는 ${c.raising.left}개월 뒤에 나온다.`};
   if (c.ipoPrep) return {k:'증권', t:`${c.name}, 상장 절차 돌입`, s:`주관사 실사가 진행 중이다. 상장까지 ${c.ipoPrep.left}개월.`};
   if (!L) return {k:'창업', t:`${c.founderName} 대표, ${c.name} 창업`, s:`${c.I.name} 시장에 도전장을 냈다. 자본금 ${won(c.cash)}, 직원은 개발자 한 명.`};
-  if (rw < 3) return {k:'경영 위기', t:`${c.name}, 현금이 ${rw.toFixed(1)}개월 치 남았다`, s:`월 ${won(-L.net)}씩 나가고 있다. 투자 유치·대출·비용 절감 중 하나는 지금 해야 한다.`};
+  if (rw < 3) return {k:'경영 위기', t:`${c.name}, 대출까지 ${rw.toFixed(1)}개월 치 남았다`, s:`월 ${won(-L.net)}씩 나가고 있다. 투자 유치·비용 절감 중 하나는 지금 해야 한다.`};
   if (L.ebitda > 0 && c.prevLast && c.prevLast.ebitda <= 0) return {k:'실적', t:`${c.name}, 흑자 전환`, s:`이번 달 영업이익 ${won(L.ebitda)}.`};
   if (g > 0.15 && h[n - 1].mrr > 5e6) return {k:'성장', t:`월 매출 ${won(h[n - 1].mrr)}, 한 달 새 ${Math.round(g * 100)}% 늘었다`, s:`신규 ${num(L.newC)}${unitOf(c)} · 이탈 ${num(L.lost)}${unitOf(c)}.`};
   if (g < -0.08 && n > 3) return {k:'실적', t:`${c.name} 매출 ${Math.round(-g * 100)}% 감소`, s:`이탈률 ${pct(L.churn)}. 원인을 찾아야 한다.`};
@@ -38,9 +76,10 @@ function headline(c, ui){
   return {k:'오늘의 회사', t:`${c.name}, 창업 ${c.month - 1}개월 차 — 월 매출 ${won(c.mrr)}`, s:`${c.I.who} ${num(c.customers)}${unitOf(c)}, 직원 ${c.headcount}명. 지난달 순이익 ${sgn(L.net)}.`};
 }
 function alerts(c){
-  const out = [], L = c.last, rw = c.runway(), e = c.effects();
-  if (rw < 4) out.push(['bad', 'alert', `런웨이 ${rw.toFixed(1)}개월 — 이대로면 ${Math.max(1, Math.floor(rw))}개월 뒤 파산합니다.`]);
-  else if (rw < 8) out.push(['gold', 'alert', `런웨이 ${rw.toFixed(1)}개월. 투자 유치나 비용 조정을 준비하세요.`]);
+  const out = [], L = c.last, rw = rwEff(c), cashRw = c.runway(), room = loanRoom(c), e = c.effects();
+  if (rw < 4) out.push(['bad', 'alert', `런웨이 ${rw.toFixed(1)}개월 (남은 대출 한도 포함) — 이대로면 ${Math.max(1, Math.floor(rw))}개월 뒤 파산 위기입니다.`]);
+  else if (rw < 8) out.push(['gold', 'alert', `런웨이 ${rw.toFixed(1)}개월 (남은 대출 한도 포함). 투자 유치나 비용 조정을 준비하세요.`]);
+  if (cashRw < 1 && room > 0 && rw !== Infinity) out.push(['gold', 'bank', `현금이 바닥나 대출로 메우는 중입니다. 남은 대출 한도 ${won(room)} — 새 비용을 늘리기 전에 런웨이를 확인하세요.`]);
   if (L && L.gap > 0.25) out.push(['bad', 'headset', '고객지원 인력이 부족해 이탈이 늘고 있습니다.']);
   if (c.headcount > c.seats) out.push(['bad', 'seat', `자리가 ${c.headcount - c.seats}석 모자랍니다. 사무실을 옮기세요.`]);
   if (c.debt > 60) out.push(['gold', 'bug', `기술부채 ${Math.round(c.debt)} — 유지보수 비중을 늘리세요.`]);
@@ -56,7 +95,7 @@ function alerts(c){
 /* ---------- 개요 ---------- */
 function tabOverview(c, ui){
   const L = c.last, h = c.history, e = c.effects(), hd = headline(c, ui);
-  const prev = h.length >= 2 ? h[h.length - 2] : null, rw = c.runway();
+  const prev = h.length >= 2 ? h[h.length - 2] : null, rw = rwEff(c), room = loanRoom(c);
   let s = `<div class="kicker">${hd.k}</div><h2 class="headline">${esc(hd.t)}</h2><p class="lede">${esc(hd.s)}</p>`;
   const al = alerts(c);
   if (al.length) s += `<div class="alerts">${al.map(([t, i, x]) => `<div class="alert ${t}">${ic(i, 'sm')}<span>${x}</span></div>`).join('')}</div>`;
@@ -64,7 +103,7 @@ function tabOverview(c, ui){
     ${stat('월 매출 (MRR)', won(c.mrr), prev ? `<span class="${toneOf(c.mrr - prev.mrr)}">${sgn(c.mrr - prev.mrr)}</span> 전월 대비` : '첫 달')}
     ${stat(c.I.who, num(c.customers) + `<small>${unitOf(c)}</small>`, L ? `<span class="good">+${num(L.newC)}</span> / <span class="bad">−${num(L.lost)}</span>` : '')}
     ${stat('월 순이익', L ? won(L.net) : '—', L ? `EBITDA ${won(L.ebitda)}` : '', L ? toneOf(L.net) : '')}
-    ${stat('런웨이', rwTxt(rw), `현금 ${won(c.cash + c.treasuryTotal())}`, rw < 6 ? 'bad' : '')}
+    ${stat('런웨이', rwTxt(rw), `현금 ${won(c.cash + c.treasuryTotal())}${room > 0 ? ` · 대출 여유 ${won(room)}` : ''}`, rw < 6 ? 'bad' : '')}
   </div>`;
   const ms = h.map(x => x.month);
   s += `<div class="grid2" style="margin-bottom:18px">${chartCard('월 매출', won(c.mrr), COL.blue, lineChart([{v:h.map(x => x.mrr), color:COL.blue, w:2.2, fill:true}], {months:ms, w:420, h:170}))}${chartCard('현금', won(c.cash), COL.gold, lineChart([{v:h.map(x => x.cash), color:COL.gold, w:2.2, fill:true}], {months:ms, w:420, h:170}))}</div>`;
@@ -137,10 +176,12 @@ function tabTeam(c){
     rows += `<tr><td>${ic(R.icon, 'sm')} <b>${R.label}</b><br><small class="dim">${R.desc}</small></td>
       <td class="r num">${n}${p ? ` <small class="good">+${p}</small>` : ''}</td><td class="r num">${n ? Math.round(c.ramp[k] * 100) + '%' : '—'}</td>
       <td class="r num">${won(R.salary * c.salaryLevel)}</td>
-      <td class="r" style="white-space:nowrap">${B('−1', ['fire', k, 1], {dis:!n})} ${B('+1', ['hire', k, 1], {dis:!c.hireCapacity()})} ${B('+3', ['hire', k, 3], {dis:c.hireCapacity() < 2})}</td></tr>`;
+      <td class="r num rw-after">${c.hireCapacity() ? rwArrow(c, ['hire', k, Math.min(3, c.hireCapacity())]) : '—'}</td>
+      <td class="r" style="white-space:nowrap">${B('−1', ['fire', k, 1], {dis:!n})} ${B('+1', ['hire', k, 1], {dis:!c.hireCapacity(), title:impactTxt(c, ['hire', k, 1])})} ${B('+3', ['hire', k, 3], {dis:c.hireCapacity() < 2, title:impactTxt(c, ['hire', k, 3])})}</td></tr>`;
   }
-  s += sec('직원', `<div class="tw"><table class="t"><tr><th>직군</th><th class="r">인원</th><th class="r">적응도</th><th class="r">월급</th><th></th></tr>${rows}</table></div>
-    <p class="hint">채용하면 수수료(월급의 절반)를 내고 다음 달에 입사합니다. 내보내면 월급 1개월 치 위로금과 사기 하락이 따릅니다.</p>`);
+  const rwNow = rwEff(c);
+  s += sec('직원', `<div class="tw"><table class="t"><tr><th>직군</th><th class="r">인원</th><th class="r">적응도</th><th class="r">월급</th><th class="r">${Math.min(3, c.hireCapacity()) || 3}명 더 뽑으면<br><small class="dim">런웨이</small></th><th></th></tr>${rows}</table></div>
+    <p class="hint">지금 런웨이 <b>${rwTxt(rwNow)}</b> (남은 대출 한도 포함). 채용하면 수수료(월급의 절반)를 내고 다음 달에 입사합니다. 내보내면 월급 1개월 치 위로금과 사기 하락이 따릅니다.</p>`);
   s += sec('인사 정책', `
     <div class="ctl"><span class="k">연봉 수준</span>${seg([[0.9, '−10%'], [1, '시장'], [1.2, '+20%'], [1.5, '+50%']], c.salaryLevel, v => ['salary', v])}<span class="v">${c.salaryLevel === 1 ? '시장 평균' : (c.salaryLevel > 1 ? '+' : '') + Math.round((c.salaryLevel - 1) * 100) + '%'}</span></div>
     <div class="ctl"><span class="k">복지</span>${seg([[0, '기본'], [1, '좋음'], [2, '최고']], c.welfare, v => ['welfare', v])}<span class="v">${won(c.headcount * [0, 3e5, 8e5][c.welfare])}/월</span></div>
@@ -174,6 +215,7 @@ function tabTeam(c){
     pool += `<div class="person cand"><div class="row"><span class="nm">${esc(t.name)}</span><span class="sp"></span>${lvDots(t.lvl)}</div>
       <div class="meta">${ROLES[t.role].label} · <b>${T.name}</b> · 월 ${won(t.salary)}${t.equity ? ` · 지분 ${t.equity}% 요구` : ''}</div>
       <div class="hint">${T.desc}</div>
+      <div class="impact">${impactTxt(c, ['talent', i])}</div>
       ${B(`영입 (사이닝 ${won(sign)})`, ['talent', i], {dis:c.talents.length >= c.slots || sign > c.cash, cls:'sm'})}</div>`;
   }
   s += sec('영입 후보', pool ? `<div class="cards">${pool}</div>` : '<p class="hint">이번 분기 후보를 모두 만났습니다.</p>', '분기마다 새 후보');
@@ -182,12 +224,12 @@ function tabTeam(c){
   for (const k in EXECS){
     const E = EXECS[k], has = c.execs[k];
     ex += `<div class="item ${has ? '' : c.roundIdx < E.req ? 'off' : ''}"><div class="glyph ${has ? 'fill' : ''}">${ic(E.icon)}</div>
-      <div><div class="t">${E.name}${has ? ` <small class="dim">${ymS(has)} 합류</small>` : ''}</div><div class="d">${E.desc} · 월 ${won(E.salary)} · 지분 ${E.equity}%</div></div>
+      <div><div class="t">${E.name}${has ? ` <small class="dim">${ymS(has)} 합류</small>` : ''}</div><div class="d">${E.desc} · 월 ${won(E.salary)} · 지분 ${E.equity}%</div>${!has && c.roundIdx >= E.req ? `<div class="impact">${impactTxt(c, ['exec', k])}</div>` : ''}</div>
       <div class="acts">${has ? '<span class="tag good">재직</span>' : c.roundIdx < E.req ? `<span class="tag dim">${ROUNDS[E.req - 1].name} 이후</span>` : B(`영입 ${won(E.salary * 2)}`, ['exec', k], {dis:E.salary * 2 > c.cash})}</div></div>`;
   }
   s += sec('임원진', `<div class="items">${ex}</div>`);
   s += sec('사무실', `<div class="item"><div class="glyph fill">${ic('building')}</div><div><div class="t">${O.name}</div><div class="d">${O.seats}석 · 월세 ${won(O.rent)} · 핵심 인재 ${O.slots}석</div></div><div class="acts"></div></div>
-    ${nx ? `<div class="item"><div class="glyph">${ic('arrow')}</div><div><div class="t">${nx.name}</div><div class="d">${nx.seats}석 · 월세 ${won(nx.rent)} · 핵심 인재 ${nx.slots}석 · 이전 비용 ${won(nx.cost)}</div></div><div class="acts">${B('이전', ['office'], {dis:nx.cost > c.cash})}</div></div>` : ''}`);
+    ${nx ? `<div class="item"><div class="glyph">${ic('arrow')}</div><div><div class="t">${nx.name}</div><div class="d">${nx.seats}석 · 월세 ${won(nx.rent)} · 핵심 인재 ${nx.slots}석 · 이전 비용 ${won(nx.cost)}</div><div class="impact">${impactTxt(c, ['office'])}${c.headcount <= O.seats * 0.6 ? ' · 아직 지금 자리의 60%도 차지 않았습니다' : ''}</div></div><div class="acts">${B('이전', ['office'], {dis:nx.cost > c.cash})}</div></div>` : ''}`);
   return s;
 }
 
