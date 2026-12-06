@@ -32,6 +32,9 @@ function closeModal(silent){
   if (!silent && m.onClose) m.onClose();
 }
 
+Cine.hooks.open = el => { if (ui.modal && ui.modal.el !== el) closeModal(true); ui.modal = {el, kind:'cine', onKey:k => { if (!Meet.key(k)) Cine.key(k); }, onClose:null}; };
+Cine.hooks.close = () => { if (ui.modal && ui.modal.kind === 'cine') ui.modal = null; };
+
 /* ---------- 행동 실행 ---------- */
 function doAct(a, quiet, sure){
   if (!C || C.over) return null;
@@ -79,7 +82,11 @@ function nextMonth(){
 /* 결정 대기 · 호외 · 엔딩을 차례로 띄운다 */
 function flow(){
   if (!C || ui.modal) return;
-  if (C.over){ stopAuto(); showEnding(); return; }
+  if (C.over){
+    stopAuto();
+    if (!ui.endCine && !ui.ended && Cine.allows('key')){ ui.endCine = true; Cine.play(Cuts.ending(C), {id:'end:' + C.over.kind}).then(() => showEnding()); return; }
+    showEnding(); return;
+  }
   if (C.pending.length){ showPending(); return; }
   if (ui.miles.length){ const id = ui.miles.shift(); ui.mile = id; showMilestone(id); return; }
 }
@@ -245,7 +252,12 @@ function tickAuto(){
 const CAT = {board:'이사회', cofounder:'공동창업자', exit:'인수 제안', founder:'창업자', growth:'성장', legal:'법무·규제', life:'창업자의 삶', macro:'경제', money:'자금', ops:'운영', people:'핵심 인재', product:'제품', rival:'경쟁', team:'조직'};
 function showPending(){
   const p = C.pending[0];
-  if (p.k === 'ev') return showEvent(p);
+  if (p.k === 'ev' && p.id === 'mtg'){ stopAuto(); return Meet.open(C, p); }
+  if (p.k === 'ev'){
+    const cl = ui.clipFor !== p && Cuts.clip(C, p);
+    if (cl && Cine.allows(cl.level)){ ui.clipFor = p; stopAuto(); Cine.play(cl.script, {id:cl.id}).then(() => { if (C && C.pending[0] === p) showEvent(p); }); return; }
+    return showEvent(p);
+  }
   if (p.k === 'terms') return showTerms(p);
   if (p.k === 'angel') return showAngel(p);
 }
@@ -260,15 +272,21 @@ function showEvent(p){
   stopAuto();
 }
 function pickEvent_(i){
-  const p = C.pending[0], ev = EV[p.id], label = ev.choices(C, p.d)[i].label;
+  const p = C.pending[0], ev = EV[p.id], label = ev.choices(C, p.d)[i].label, n0 = C.rounds.length;
   const r = doAct(['choose', i]); if (!r || !r.ok) return;
   feedAdd(ev.icon, `<b>${esc(ev.title)}</b> — ${esc(label)}. ${esc(r.msg)}`, ev.tone === 'gold' ? 'gold' : ev.tone, true);
   renderFeed();
+  const aft = Cuts.after(C, p.id) || (!n0 && C.rounds.length === 1 ? Cuts.firstMoney(C, C.rounds[0]) : null);
+  if (aft && Cine.allows('key')){ closeModal(true); Cine.play(aft, {id:'after:' + p.id}).then(() => resultModal(ev, label, r.msg)); return; }
   const m = ui.modal.el.querySelector('.modal');
   m.querySelector('.choices').outerHTML = `<div class="result"><b>${esc(label)}</b><br>${esc(r.msg || '')}</div><div class="foot"><button class="btn primary" data-ui="close">계속</button></div>`;
   ui.modal.kind = 'result'; ui.modal.onKey = k => { if (k === 'Enter' || k === ' ') closeModal(); };
   ui.modal.onClose = () => flow();
   m.querySelector('.btn.primary').focus({preventScroll:true});
+}
+function resultModal(ev, label, msg){
+  openModal(`${evHead(ev.icon, ev.tone === 'gold' ? 'gold' : ev.tone, CAT[ev.cat] || '소식', ev.title)}<div class="result"><b>${esc(label)}</b><br>${esc(msg || '')}</div><div class="foot"><button class="btn primary" data-ui="close">계속</button></div>`,
+    {kind:'result', cat:ev.cat, onClose:() => flow(), onKey:k => { if (k === 'Enter' || k === ' ') closeModal(); }});
 }
 const TERM_TYPE = {clean:['깔끔한 조건', '이사 자리 없음'], lead:['리드 투자', '이사 1석'], structured:['구조화 조건', '높은 밸류 대신 우선 청산권']};
 function showTerms(p, note){
@@ -299,7 +317,9 @@ function showAngel(p){
   stopAuto();
 }
 function answer(a){
+  const n0 = C.rounds.length;
   const r = doAct(a); closeModal(true);
+  if (r && r.ok && !n0 && C.rounds.length === 1 && Cine.allows('key')){ Cine.play(Cuts.firstMoney(C, C.rounds[0]), {id:'money1'}).then(() => { if (r.msg) toast(r.msg); flow(); }); return; }
   if (r && r.ok && r.msg) toast(r.msg);
   flow();
 }
@@ -737,12 +757,14 @@ function beginGame(params, ch){
   if (C.cofounder) feedAdd('users', `${esc(C.cofounder.name)}이(가) 공동창업자로 합류했다.`, 'good');
   if (ch) feedAdd('swords', `「${esc(ch.name)}」의 도전장 — ${esc(ch.founder)} 대표는 이 세상에서 ${num(ch.score)}점을 냈다.`, '', true);
   render(); Sound.play('page');
+  ui.endCine = false;
+  if (Cine.allows('key')) Cine.play(Cuts.start(C), {id:'start'});
 }
 function continueGame(){
   const s = Save.read(); if (!s) return showTitle();
   const r = replay(s.params, s.acts);
   if (!r.ok){ toast(`저장 기록을 재생하지 못했습니다 (${r.err}). 버전이 바뀌었을 수 있습니다.`, 'bad'); return; }
-  C = r.c; Save.adopt(s.params, s.acts, s.ch);
+  C = r.c; Save.adopt(s.params, s.acts, s.ch); ui.endCine = false;
   ui.feed = []; ui.miles = []; ui.mile = null; ui.tab = 'overview'; ui.ended = false; ui.feedAll = false;
   Universe.start(s.params); ui.urank = {}; ui.utier = 0; ui.pstate = null;
   gameShell();
@@ -754,6 +776,7 @@ function showMenu(){
   openModal(`<div class="head plain"><div><div class="kicker ink">메뉴</div><h2>${esc(C.name)}</h2></div></div>
     <div class="items">
       <div class="item"><div class="glyph">${ic('save')}</div><div><div class="t">저장하고 표지로</div><div class="d">결정 기록이 자동 저장되어 있습니다.</div></div><div class="acts"><button class="btn sm" data-ui="title">나가기</button></div></div>
+      <div class="item"><div class="glyph">${ic('play')}</div><div><div class="t">연출</div><div class="d">컷신과 이벤트 짤을 얼마나 볼지 정합니다. 이사회 배틀은 늘 열립니다.</div></div><div class="acts seg-acts">${[['all', '전부'], ['key', '중요한 것만'], ['off', '끄기']].map(([k, n]) => `<button class="btn sm ${Cine.mode === k ? 'on' : ''}" data-ui="cine:${k}">${n}</button>`).join('')}</div></div>
       <div class="item kbd-only"><div class="glyph">${ic('info')}</div><div><div class="t">단축키</div><div class="d">스페이스 다음 달 · P 자동 진행 · 1–9 지면 · 결정 창에서 숫자로 선택</div></div><div class="acts"></div></div>
       <div class="item"><div class="glyph">${ic('ban')}</div><div><div class="t">이 회사 포기</div><div class="d">저장 기록을 지우고 새로 시작합니다.</div></div><div class="acts"><button class="btn sm" data-ui="abandon">포기</button></div></div>
     </div>`, {close:true});
@@ -777,6 +800,7 @@ document.addEventListener('click', e => {
     case 'neg': { const r = doAct(['neg', +v]); if (r && r.ok){ Sound.play(r.res.okNeg ? 'good' : 'fire'); showTerms(C.pending[0], r.msg); } break; }
     case 'sound': { const on = Sound.toggle(); b.innerHTML = ic(on ? 'sound' : 'mute'); break; }
     case 'menu': showMenu(); break;
+    case 'cine': Cine.setMode(v); showMenu(); break;
     case 'title': Save.flush(C); showTitle(); break;
     case 'abandon': if (confirm('이 회사를 포기할까요? 저장 기록이 지워집니다.')){ Save.clear(); showTitle(); } break;
     case 'review': if (ui.chron){ C = ui.chron.c; ui.tab = 'overview'; ui.feed = []; gameShell(); feedMonth(C.over.month); for (const st of C.story.slice(-8)) feedAdd('dot', esc(storyLine(C, st)), st.tone); render(); window.scrollTo(0, 0); } else closeModal(true); break;

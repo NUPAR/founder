@@ -137,7 +137,7 @@ const Chron = (() => {
     switch (o.kind){
       case 'ipo': return `${when}, ${ko(n, '은/는')} 증권거래소에 이름을 올렸다. 시가총액은 ${won(o.val)}. ${f} 대표의 지분 ${pct(o.pct)}는 ${won(o.founderValue)}가 됐다. ` +
         vp(c, 'ipo', ['상장 기념식에서 대표는 원룸 시절 이야기를 꺼냈다. 그때 있던 사람 중 몇은 그 자리에 없었다.', '종을 치고 내려온 대표는 직원들과 사진을 찍었다. 사진 속 사람은 처음보다 백 배쯤 많았다.']);
-      case 'mna': return `${when}, ${ko(n, '은/는')} ${o.rival ? '경쟁사 ' : ''}${o.buyer}의 일부가 됐다. 인수가는 ${won(o.price)}. 우선 청산권과 지분을 정산하고 ${f} 대표에게 돌아간 몫은 ${won(o.payout)}였다. ` +
+      case 'mna': return `${when}, ${ko(n, '은/는')} ${o.hostile ? '적대적 인수 끝에 ' : ''}${o.rival ? '경쟁사 ' : ''}${o.buyer}의 일부가 됐다. 인수가는 ${won(o.price)}. 우선 청산권과 지분을 정산하고 ${f} 대표에게 돌아간 몫은 ${won(o.payout)}였다. ` +
         vp(c, 'mna', ['계약서에 서명한 날 저녁, 대표는 혼자 첫 사무실 앞을 걸었다.', '마지막 전체 회의에서 대표는 짧게 말했다. "여기까지 와 줘서 고맙습니다."']);
       case 'time': {
         const L = c.last, prof = L && L.ebitda > 0;
@@ -246,6 +246,9 @@ const Chron = (() => {
     {id:'daily',    n:'오늘의 챌린지',     d:'오늘의 챌린지를 끝까지 플레이한다',           icon:'dice',   t:c => !!c.daily},
     {id:'s1000',    n:'1,000점',           d:'한 판에서 1,000점을 넘긴다',                  icon:'star',   t:(c, o) => o.score >= 1000},
     {id:'s10000',   n:'10,000점',          d:'한 판에서 10,000점을 넘긴다',                 icon:'rank',   t:(c, o) => o.score >= 10000},
+    {id:'stamp',    n:'결재 완료',         d:'이사회 배틀에서 결정타 세 번 또는 설득 90 이상으로 이긴다',  icon:'board',  t:c => !!c.flags.mtgPerfect},
+    {id:'abroad',   n:'바다 건너',         d:'해외 진출에 성공한다',                       icon:'globe',  t:c => !!(c.flags.gx && c.flags.gx.ok)},
+    {id:'defend',   n:'백기사',            d:'적대적 인수를 주주총회에서 막아낸다',         icon:'shield', t:c => c.flags.ht === 'done' && !(c.over && c.over.hostile)},
     {id:'prophecy', n:'예언 깨기',         d:'창간호의 비관적인 예언을 뒤집는다',           icon:'star',   t:c => { const P = prophecy(c); return !!P && P.k !== 'star' && prophecyState(c, P) === 'broken'; }},
     {id:'defy',     n:'운명을 거스르다',   d:'출발선 하위 절반의 운명에서 평행우주 상위 10% 안에 든다', icon:'dice', t:(c, o) => { const R = c.fate && fateRow(c.fate, c.diff); return !!R && R.sp > 50 && fatePct(c.fate, c.diff, o.score) >= 90; }},
     {id:'all6',     n:'여섯 개의 시장',    d:'여섯 업종 모두에서 엑싯한다',                 icon:'globe',  t:(c, o, recs) => IND_KEYS.every(k => recs.some(r => r.ind === k && (r.kind === 'ipo' || r.kind === 'mna')))},

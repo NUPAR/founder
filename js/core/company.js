@@ -402,6 +402,7 @@ function ipoChecks(c){
     ['흑자 또는 월 성장률 3% 이상', !!c.last && (c.last.ebitda > 0 || c.growth3() >= 0.03)],
     ['제품 품질 60 이상', c.quality >= 60],
     ['CFO 재직', !!c.execs.cfo],
+    ...(c.flags.ipoBan > c.month ? [['금융당국 조사 종결 (' + (c.flags.ipoBan - c.month) + '개월 남음)', false]] : []),
   ];
 }
 function boardTrust(c){ return c.investorSeats() ? 0.85 + c.board.conf / 100 * 0.3 : 1; }

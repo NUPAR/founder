@@ -22,7 +22,7 @@ function playBot(K, params, opt){
       else {
         const ev = K.EV[p.id], n = ev.choices(c, p.d).length;
         let pick = Math.floor(rnd() * n);
-        if (p.id === 'mna' || p.id === 'rivalBid') pick = (opt.sell && c.month > 40) ? 1 : 0;
+        if (p.id === 'mna' || p.id === 'rivalBid' || p.id === 'ht2') pick = (opt.sell && c.month > 40) ? 1 : 0;
         if (p.id === 'ceoVote') pick = 0;
         doA(['choose', pick]);
       }

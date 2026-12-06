@@ -82,7 +82,8 @@ function endMonth(c){
   if (c.cofActive && c.cofounder.rel < 20 && !c.pending.some(p => p.id === 'cofLeave')) pushEvent(c, 'cofLeave');
   if (c.investorSeats() && br){
     if (c.board.conf < 15 && c.investorSeats() > c.founderSeats() && c.month - c.board.vote >= 12 && c.month > 18) pushEvent(c, 'ceoVote');
-    else if (c.board.conf < 30 && c.month - c.board.warned >= 9){ c.board.warned = c.month; pushEvent(c, 'boardWarn'); }
+    else if (c.board.conf < 30 && c.month - c.board.warned >= 9){ c.board.warned = c.month; startMeeting(c, 'warn'); }
+    else if (c.month % 12 === 0 && c.month - c.board.warned >= 6) startMeeting(c, 'annual');   // 해마다 정기 이사회
   }
   if (!c.pending.some(p => p.k === 'ev') && RNG(c, 'evroll', c.month)() < 0.45){
     const id = pickEvent(c); if (id) pushEvent(c, id);

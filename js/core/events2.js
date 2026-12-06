@@ -286,13 +286,10 @@ defEvents([
   {id:'ceoVote', cat:'board', icon:'board', tone:'bad', w:() => 0,
     init:c => ({p:clamp(0.2 + c.founder.rep / 200 + (c.cofActive && c.cofounder.rel > 50 ? 0.15 : 0) + (c.founderPct() > 0.3 ? 0.15 : 0) + (c.growth3() > 0.03 ? 0.1 : 0), 0.1, 0.85)}),
     title:'CEO 교체 안건',
-    text:(c, d) => `임시 이사회가 소집됐습니다. 안건은 하나입니다. <b>"전문 경영인 선임의 건."</b><br>투자자 이사 ${c.investorSeats()}석, 창업자 측 ${c.founderSeats()}석.<br><small>표 대결 승산 약 ${pct(d.p, 0)}</small>`,
+    text:(c, d) => `임시 이사회가 소집됐습니다. 안건은 하나입니다. <b>"전문 경영인 선임의 건."</b><br>투자자 이사 ${c.investorSeats()}석, 창업자 측 ${c.founderSeats()}석.<br><small>맞서면 이사들과 직접 공방을 벌입니다. 평판 · 공동창업자 · 지분 · 성장률이 시작 설득도를 정합니다.</small>`,
     choices:(c, d) => {
       const ch = [
-        {label:'표 대결에 나선다', desc:`승산 ${pct(d.p, 0)} · 지면 회사를 떠납니다`, run:(c2, d2, r) => {
-          c.board.vote = c.month;
-          if (r() < d.p){ c.board.conf = 40; c.founder.rep += 5; story(c, 'board', '이사회가 창업자 해임 안건을 올렸다. 표 대결 끝에 자리를 지켰다', 3); return '한 표 차이로 자리를 지켰습니다.'; }
-          c.over = {kind:'ousted'}; story(c, 'board', '이사회 표 대결에서 졌다. 직접 세운 회사에서 해임됐다', 3, 'bad'); return '해임안이 가결됐습니다.'; }},
+        {label:'표 대결에 나선다', desc:`임시 이사회 배틀 (시작 설득 ${Math.round(14 + d.p * 46)}, 55 이상이면 부결) · 지면 회사를 떠납니다`, run:() => { startMeeting(c, 'vote', {p:d.p}, {next:true}); return '이사회실 문이 닫혔습니다.'; }},
         {label:'스스로 물러난다', desc:'회사를 떠납니다 (지분은 유지)', run:() => { c.board.vote = c.month; c.over = {kind:'ousted', resigned:true}; story(c, 'board', '이사회와 싸우는 대신 스스로 CEO 자리에서 내려왔다', 3); return '마지막 전체 메일을 썼습니다.'; }},
       ];
       if (c.founderPct() > 0.08) ch.splice(1, 0, {label:'지분 3%를 내놓고 타협한다', desc:'창업자 지분 -3% (투자자에게) · 신뢰 45로', run:() => { c.board.vote = c.month; founderGivesShares(c, 3, 'investors'); c.board.conf = 45; story(c, 'board', '해임 위기 앞에서 지분 3%를 내주고 자리를 지켰다', 3); return '자리는 지켰지만 대가는 컸습니다.'; }});
@@ -397,6 +394,7 @@ defEvents([
 function pushEvent(c, id, d){
   const ev = EV[id]; if (!ev) return;
   d = d || (ev.init ? ev.init(c, RNG(c, 'evi', c.month, id)) : {});
+  if (ev.prep) d = ev.prep(c, d, RNG(c, 'evp', c.month, id));   // 이어지는 사건: 그때의 회사 상태로 채운다
   c.lastEvents[id] = c.month;
   if (ev.cue) cue(ev.cue);
   if (ev.choices){ c.pending.push({k:'ev', id, d}); return; }

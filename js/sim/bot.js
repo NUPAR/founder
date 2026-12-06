@@ -79,7 +79,7 @@ const FounderBot = (() => {
       else {
         const ev = K.EV[p.id], cnt = ev.choices(c, p.d).length;
         let pick = Math.floor(rnd() * cnt);
-        if (p.id === 'mna' || p.id === 'rivalBid') pick = (c.month > 30 && rnd() < P.sellP) ? 1 : 0;
+        if (p.id === 'mna' || p.id === 'rivalBid' || p.id === 'ht2') pick = (c.month > 30 && rnd() < P.sellP) ? 1 : 0;
         if (p.id === 'ceoVote') pick = 0;
         if (p.id === 'brink'){ log.brink++; pick = rnd() < 0.35 + 0.6 * P.grit ? Math.floor(rnd() * (cnt - 1)) : cnt - 1; }
         const r = doA(['choose', pick]);

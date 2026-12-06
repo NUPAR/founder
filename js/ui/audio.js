@@ -47,6 +47,15 @@ const Sound = (() => {
     win:() => { [392, 523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.11, 0.6, 'triangle', 0.3)); },
     lose:() => { [392, 349, 311, 262].forEach((f, i) => tone(f, i * 0.18, 0.5, 'sine', 0.3)); },
     mile:() => { [523, 784, 1047].forEach((f, i) => tone(f, i * 0.1, 0.5, 'triangle', 0.3)); },
+    // 컷신용
+    stamp:() => { noise(0, 0.12, 0.5, 300); tone(90, 0, 0.18, 'sine', 0.6, 60); },
+    slam:() => { noise(0, 0.1, 0.45, 600); tone(120, 0, 0.12, 'square', 0.12, 70); },
+    shutter:() => { noise(0, 0.04, 0.35, 4200); noise(0.06, 0.05, 0.25, 3000); },
+    bell:() => { [880, 1320, 880, 1320].forEach((f, i) => tone(f, i * 0.16, 0.5, 'sine', 0.3)); },
+    type:() => { for (let i = 0; i < 6; i++) noise(i * 0.07, 0.03, 0.2, 2600 + (i % 3) * 400); },
+    switch:() => { noise(0, 0.03, 0.4, 1800); tone(200, 0, 0.05, 'square', 0.08); },
+    door:() => { noise(0, 0.3, 0.25, 400); tone(160, 0.05, 0.3, 'sine', 0.2, 120); },
+    boo:() => { tone(220, 0, 0.25, 'sawtooth', 0.1, 180); tone(180, 0.22, 0.35, 'sawtooth', 0.1, 120); },
   };
   function play(name){
     if (!on || !C[name]) return;
