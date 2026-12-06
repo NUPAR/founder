@@ -25,13 +25,13 @@ const ips = ['1.1.1.1'];
 async function main(){
   const remote = process.argv[2] === 'remote' ? process.argv[3] : null;
   const N = remote ? 2 : (+process.argv[2] || 6);
-  let raw;
+  let raw, env, mod;
   if (remote){
     raw = (method, p, body) => fetch(remote + p, {method, headers:{'content-type':'application/json'}, body:body ? JSON.stringify(body) : undefined, redirect:'manual'});
   } else {
     execSync();
-    const mod = await import('file:///' + path.join(ROOT, 'server', 'dist', 'worker.js').replace(/\\/g, '/'));
-    const env = {DB:mockD1()};
+    mod = await import('file:///' + path.join(ROOT, 'server', 'dist', 'worker.js').replace(/\\/g, '/'));
+    env = {DB:mockD1()};
     raw = (method, p, body) => mod.default.fetch(new Request('https://x' + p, {method, headers:{'content-type':'application/json', 'cf-connecting-ip':ips[0]}, body:body ? JSON.stringify(body) : undefined}), env);
   }
   const call = async (method, p, body) => { const r = await raw(method, p, body); return {status:r.status, j:await r.json()}; };
@@ -113,8 +113,47 @@ async function main(){
   console.log('순위표', topR.j.total + '건', topR.j.rows.map(r => `${r.name} ${r.score}`).join(' · '));
   const ind = await call('GET', '/top?board=ind:saas');
   console.log('SaaS 순위표', ind.j.total + '건');
+  if (!remote) await periodTest(call, mod, env);
   times.sort((a, b) => a - b);
   console.log(`검증 성공 ${ok}/${N} · 검증 요청 ${times.length}번 · 걸린 시간 중앙값 ${times[times.length >> 1].toFixed(1)}ms · 최대 ${times[times.length - 1].toFixed(1)}ms`);
+}
+// 기간별 순위표 + 매일 정리: 지난 기록을 직접 넣고 Cron 을 돌려, 남은 것이 규칙(명예의 전당)과 같은지 본다
+async function periodTest(call, mod, env){
+  const per = ['day', 'week', 'mon', 'yr', 'ever'];
+  const tot = async b => { const r = await call('GET', '/top?board=' + b); return r.status === 200 ? r.j.total : 'x' + r.status; };
+  console.log('기간별 종합', (await Promise.all(per.map(p => tot('all@' + p)))).join(' / '), '· 운명 이번 달', await tot('fate@mon'), '· SaaS 올해', await tot('ind:saas@yr'), '· 잘못된 기간', await tot('all@decade'));
+  const db = env.DB.raw, DAY = 864e5, now = Date.now(), inds = ['saas', 'app', 'fintech', 'game'];
+  const kst = t => new Date(t + 9 * 3600e3).toISOString().slice(0, 10);
+  const before = db.prepare('SELECT id FROM scores').all().map(r => r.id);
+  const fake = [];
+  // 1년 넘은 기록 160개(작년, 여러 달에 흩어짐) + 50일 전 0점 기록 5개 + 50일 전 운명 기록 20개
+  for (let i = 0; i < 185; i++){
+    const created = i < 160 ? now - (370 + (i % 90)) * DAY : now - 50 * DAY - i * 1000;
+    const d = kst(created), ranked = i >= 160 && i < 165 ? 0 : 1;
+    fake.push({id:'old' + String(i).padStart(6, '0'), created, score:ranked ? 1000 + ((i * 7919) % 5000) : 0, ind:inds[i % 4], ranked, fate:i >= 165 ? 1 + (i % 9) : 0, fpct:i >= 165 ? (i * 37) % 100 : 0, day:d, mon:d.slice(0, 7), yr:d.slice(0, 4)});
+  }
+  const ins = db.prepare("INSERT INTO scores (id, created, score, name, founder, ind, diff, bg, cof, kind, month, seed, daily, week, gv, ch, ranked, fate, fpct, day, mon, yr) VALUES (?, ?, ?, '옛랩스', '옛대표', ?, 'normal', 'dev', 'none', 'time', 120, 'AAAA2', '', '', 'old', '', ?, ?, ?, ?, ?, ?)");
+  const insR = db.prepare("INSERT INTO runs (id, created, iph, hash, gv, params, acts, status) VALUES (?, ?, 'x', ?, 'old', '{}', '[]', ?)");
+  for (const f of fake){ ins.run(f.id, f.created, f.score, f.ind, f.ranked, f.fate, f.fpct, f.day, f.mon, f.yr); insR.run(f.id, f.created, 'h' + f.id, 'verified'); }
+  insR.run('stalepend', now - 2 * DAY, 'hstale', 'pending'); insR.run('freshpend', now - 3600e3, 'hfresh', 'pending');
+  // 규칙대로 남아야 할 것 (JS로 따로 계산)
+  const all = db.prepare('SELECT id, created, score, ind, ranked, fate, fpct, mon, yr FROM scores').all(), keep = new Set();
+  const topBy = (rows, key, n, cmp) => { const g = {}; for (const r of rows) (g[key(r)] = g[key(r)] || []).push(r); for (const k in g) g[k].sort(cmp).slice(0, n).forEach(r => keep.add(r.id)); };
+  const bySc = (a, b) => b.score - a.score || a.created - b.created, rk = all.filter(r => r.ranked && r.yr);
+  topBy(rk, r => r.mon, 10, bySc); topBy(rk, r => r.yr, 100, bySc); topBy(rk, r => r.yr + r.ind, 20, bySc);
+  topBy(rk.filter(r => r.fate > 0), r => r.yr, 50, (a, b) => b.fpct - a.fpct || bySc(a, b));
+  const expect = all.filter(r => r.created >= now - 40 * DAY || keep.has(r.id)).map(r => r.id).sort();
+  let job; await mod.default.scheduled({cron:'20 15 * * *'}, env, {waitUntil:p => { job = p; }}); const res = await job;
+  const left = db.prepare('SELECT id FROM scores').all().map(r => r.id).sort();
+  const same = left.length === expect.length && left.every((x, i) => x === expect[i]);
+  const runsLeft = db.prepare('SELECT id FROM runs').all().map(r => r.id);
+  console.log('정리 →', JSON.stringify(res), `· 남은 기록 ${left.length}/${all.length} (규칙 계산 ${expect.length}) ${same ? '일치' : '불일치!'}`,
+    '· 최근 기록 보존', before.every(id => left.includes(id)) ? '예' : '아니오!',
+    '· 오래된 0점', left.some(id => fake.find(f => f.id === id && !f.ranked)) ? '남음!' : '지움',
+    '· 묵은 미검증', runsLeft.includes('stalepend') ? '남음!' : '지움', '· 새 미검증', runsLeft.includes('freshpend') ? '보존' : '지움!',
+    '· 기록 없는 run', runsLeft.filter(id => id.startsWith('old') && !left.includes(id)).length + '개');
+  const ever = await call('GET', '/top?board=all@ever&limit=3'), yr = await call('GET', '/top?board=all@yr&limit=3');
+  console.log('정리 뒤 역대', ever.j.total + '건 (맨 위 ' + ever.j.rows[0].name + ' ' + ever.j.rows[0].score + ')', '· 올해', yr.j.total + '건', '· 예전 이름 all', await tot('all'));
 }
 const fateLabel = n => '#' + String(n).padStart(3, '0');
 function execSync(){ require('child_process').execFileSync(process.execPath, [path.join(__dirname, 'deploy.js'), 'build'], {env:Object.assign({}, process.env, {ELECTRON_RUN_AS_NODE:'1'})}); }

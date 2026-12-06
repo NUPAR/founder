@@ -355,6 +355,9 @@ figure.photo figcaption b{color:var(--red)}
 .rank-list .r.me{background:color-mix(in srgb, var(--gold) 16%, transparent);box-shadow:inset 3px 0 0 var(--gold);padding-left:4px}
 .rank-list .hint{margin:6px 0}
 .board-tabs{display:flex;flex-wrap:wrap;gap:5px;margin:2px 0 8px}
+.board-tabs.period{margin-top:-2px;padding-top:7px;border-top:1px dotted var(--hair)}
+.board-tabs.period .btn.on{background:var(--teal);border-color:var(--teal);color:#fff}
+.board-keep{font-size:11.5px;margin:10px 0 0;padding-top:8px;border-top:1px solid var(--hair)}
 .board-list{max-height:min(60vh, 560px);overflow:auto;padding-right:4px}
 .ok{color:var(--green);font-weight:700;margin:4px 0;display:flex;align-items:center;gap:6px}
 .online-box{margin-top:16px}

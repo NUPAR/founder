@@ -8,12 +8,18 @@ const {coreSource} = require('./core.js');
 
 const ROOT = path.join(__dirname, '..');
 const NAME = 'founder-rank', DB_NAME = 'founder-rank';
+const CRON = '20 15 * * *';   // 매일 UTC 15:20 = 한국 0시 20분, 기록 정리
+// 기간 열(day · mon · yr)이 생기기 전 기록 채우기 (한국 시간 기준)
+const BACKFILL = "UPDATE scores SET day = date(created / 1000, 'unixepoch', '+9 hours'), mon = strftime('%Y-%m', created / 1000, 'unixepoch', '+9 hours'), yr = strftime('%Y', created / 1000, 'unixepoch', '+9 hours') WHERE day = ''";
 const MIGRATIONS = [
   "ALTER TABLE runs ADD COLUMN ch TEXT NOT NULL DEFAULT ''",
   "ALTER TABLE scores ADD COLUMN ch TEXT NOT NULL DEFAULT ''",
   'ALTER TABLE scores ADD COLUMN ranked INTEGER NOT NULL DEFAULT 1',
   'ALTER TABLE scores ADD COLUMN fate INTEGER NOT NULL DEFAULT 0',
   'ALTER TABLE scores ADD COLUMN fpct REAL NOT NULL DEFAULT 0',
+  "ALTER TABLE scores ADD COLUMN day TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE scores ADD COLUMN mon TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE scores ADD COLUMN yr TEXT NOT NULL DEFAULT ''",
 ];
 
 function build(){
@@ -54,7 +60,8 @@ async function deploy(){
   }
   const schema = fs.readFileSync(path.join(ROOT, 'server', 'schema.sql'), 'utf8');
   await cf(E, 'POST', `/d1/database/${db.uuid}/query`, {sql:schema});
-  console.log('스키마 적용');
+  const bf = await cf(E, 'POST', `/d1/database/${db.uuid}/query`, {sql:BACKFILL});
+  console.log('스키마 적용 · 기간 채움', bf[0].meta.changes);
   // 워커 (ES 모듈 + D1 바인딩)
   const fd = new FormData();
   fd.append('metadata', new Blob([JSON.stringify({main_module:'worker.js', compatibility_date:'2026-11-01',
@@ -62,6 +69,8 @@ async function deploy(){
   fd.append('worker.js', new Blob([code], {type:'application/javascript+module'}), 'worker.js');
   await cf(E, 'PUT', `/workers/scripts/${NAME}`, fd, true);
   console.log('워커 업로드');
+  await cf(E, 'PUT', `/workers/scripts/${NAME}/schedules`, [{cron:CRON}]);
+  console.log('Cron', CRON, '(매일 기록 정리)');
   await cf(E, 'POST', `/workers/scripts/${NAME}/subdomain`, {enabled:true, previews_enabled:false});
   const sub = await cf(E, 'GET', '/workers/subdomain');
   console.log(`주소 https://${NAME}.${sub.subdomain}.workers.dev`);

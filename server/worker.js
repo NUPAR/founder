@@ -8,13 +8,23 @@
    GET  /run?id=                            → 진행 상태
    GET  /share?id=                          → 공유된 판의 결정 기록 (친구 기기에서 연대기를 다시 펼친다)
    GET  /s/:id                              → 메신저 미리보기용 페이지 → 게임으로 넘긴다
-   GET  /top?board=all|fate|ind:saas|daily:YYYY-MM-DD|week:YYYY-Www|ch:id&limit=50  (fate = 운명 판을 평행우주 대비 % 로)
+   GET  /top?board=종류@기간&limit=50       종류: all | fate | ind:saas …   기간: day(오늘) | week | mon | yr(올해) | ever(역대)
+        board=daily:YYYY-MM-DD (오늘의 챌린지) | ch:id (도전장)   — 예전 이름(all, fate, week:…, ind:…)도 받는다
    0점(파산) 기록도 검증은 하지만 순위표(ranked = 0)에는 오르지 않고 공유·도전장에만 쓰입니다.
+
+   기록 정리 (매일 한국 시간 0시 20분, Cron):
+   - 검증이 끝나지 않은 제출은 하루 뒤 지운다
+   - 최근 KEEP_DAYS 일 기록은 모두 남긴다 (오늘 · 이번 주 · 이번 달 순위표와 공유 링크)
+   - 그보다 오래된 기록은 「명예의 전당」에 드는 것만 남긴다: 각 달 상위 KEEP_MON, 각 해 상위 KEEP_YR,
+     각 해 업종별 상위 KEEP_IND, 각 해 운명 상위 KEEP_FATE
+   - 기록이 MAX_ROWS 개를 넘으면 명예의 전당 밖의 오래된 것부터 지운다 (무료 요금제 500MB 안전장치)
    ===================================================================== */
 /*__CORE__*/
 
 const MONTHS_PER_STEP = 8;          // 무료 요금제 CPU 10ms 안에 들도록
 const MAX_ACTS = 8000, MAX_BODY = 600000, MAX_STEPS = 40;
+const KEEP_DAYS = 40, KEEP_MON = 10, KEEP_YR = 100, KEEP_IND = 20, KEEP_FATE = 50, MAX_ROWS = 30000;
+const PERIODS = {day:'오늘', week:'이번 주', mon:'이번 달', yr:'올해', ever:'역대'};
 const HOUR_LIMIT = 40;              // IP 하나가 한 시간에 낼 수 있는 기록 수
 const SALT = 'founder-rank-v1';
 const GAME_URL = 'https://nupar.github.io/founder/';
@@ -138,10 +148,11 @@ async function verify(req, env){
   // 운명 판: 미리 계산한 평행우주 표로 몇 %를 이겼는지 (표가 이 게임 버전 것일 때만)
   const fate = params.fate && fateRow(params.fate, params.diff) ? params.fate : 0, fpct = fate && ranked ? fatePct(fate, params.diff, o.score) : 0;
   await env.DB.batch([
-    env.DB.prepare('INSERT OR IGNORE INTO scores (id, created, score, name, founder, ind, diff, bg, cof, kind, month, seed, daily, week, gv, ch, ranked, fate, fpct) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .bind(id, run.created, o.score, params.name, params.founder, params.ind, params.diff, params.bg, params.cof, o.kind, o.month, params.seed, params.daily || '', isoWeek(day), GAME_VERSION, run.ch || '', ranked, fate, fpct),
+    env.DB.prepare('INSERT OR IGNORE INTO scores (id, created, score, name, founder, ind, diff, bg, cof, kind, month, seed, daily, week, gv, ch, ranked, fate, fpct, day, mon, yr) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(id, run.created, o.score, params.name, params.founder, params.ind, params.diff, params.bg, params.cof, o.kind, o.month, params.seed, params.daily || '', isoWeek(day), GAME_VERSION, run.ch || '', ranked, fate, fpct, day, day.slice(0, 7), day.slice(0, 4)),
     env.DB.prepare("UPDATE runs SET status = 'verified', score = ?, state = NULL, next = ?, steps = steps + 1 WHERE id = ?").bind(o.score, r.next, id),
   ]);
+  memo.clear();   // 새 기록이 순위표에 바로 보이게
   return J(await runStatus(env, Object.assign({}, run, {status:'verified', score:o.score})));
 }
 async function reject(env, run, msg){
@@ -157,11 +168,15 @@ async function runStatus(env, run){
       out.score = s.score; out.ranked = !!s.ranked; out.group = s.ch || s.id; out.rank = {};
       const above = async (q, ...a) => (await env.DB.prepare(`SELECT COUNT(*) AS n FROM scores WHERE ranked = 1 AND score > ? ${q}`).bind(s.score, ...a).first()).n + 1;
       if (s.ranked){
-        out.rank.all = await above(''); out.rank.ind = await above('AND ind = ?', s.ind); out.rank.week = await above('AND week = ?', s.week);
+        // 기간별 순위: 이 기록이 올라간 날 · 주 · 달 · 해 안에서
+        if (s.day){ out.rank.day = await above('AND day = ?', s.day); out.rank.mon = await above('AND mon = ?', s.mon); out.rank.yr = await above('AND yr = ?', s.yr); }
+        out.rank.week = await above('AND week = ?', s.week);
+        out.rank.all = await above('');
+        out.rank.ind = s.yr ? await above('AND ind = ? AND yr = ?', s.ind, s.yr) : await above('AND ind = ?', s.ind);
         if (s.daily) out.rank.daily = await above('AND daily = ?', s.daily);
         if (s.fate){
           out.fate = s.fate; out.fpct = s.fpct;
-          out.rank.fate = (await env.DB.prepare('SELECT COUNT(*) AS n FROM scores WHERE ranked = 1 AND fate > 0 AND (fpct > ? OR (fpct = ? AND score > ?))').bind(s.fpct, s.fpct, s.score).first()).n + 1;
+          out.rank.fate = (await env.DB.prepare('SELECT COUNT(*) AS n FROM scores WHERE ranked = 1 AND fate > 0 AND mon = ? AND (fpct > ? OR (fpct = ? AND score > ?))').bind(s.mon, s.fpct, s.fpct, s.score).first()).n + 1;
         }
       }
       // 도전장 안에서의 순위 (같은 점수면 더 오래 버틴 쪽이 위)
@@ -174,27 +189,62 @@ async function runStatus(env, run){
   return out;
 }
 
+/* 순위표 응답은 잠깐(15초) 이 워커 안에 들고 있는다 — 표지를 열 때마다 D1을 읽지 않도록 (하루 읽기 한도) */
+const memo = new Map(), MEMO_MS = 15000;
+function periodsNow(){ const d = kstDate(); return {day:d, week:isoWeek(d), mon:d.slice(0, 7), yr:d.slice(0, 4)}; }
 async function top(url, env){
-  const board = url.searchParams.get('board') || 'all';
+  const raw = url.searchParams.get('board') || 'all@week';
   const limit = Math.max(1, Math.min(100, parseInt(url.searchParams.get('limit') || '50', 10) || 50));
-  let where = 'WHERE ranked = 1', args = [], order = 'score DESC, created ASC';
-  if (board === 'fate'){ where += ' AND fate > 0'; order = 'fpct DESC, score DESC, created ASC'; }
-  else if (board.startsWith('ind:')){ where += ' AND ind = ?'; args = [board.slice(4)]; if (!IND[args[0]]) return bad('업종'); }
-  else if (board.startsWith('daily:')){ where += ' AND daily = ?'; args = [board.slice(6)]; }
+  const key = raw + '|' + limit, hit = memo.get(key), hdr = {headers:Object.assign({}, HEADERS, {'cache-control':'public, max-age=20'})};
+  if (hit && Date.now() - hit.t < MEMO_MS) return new Response(hit.body, hdr);
+  const P = periodsNow();
+  let where = 'WHERE ranked = 1', args = [], order = 'score DESC, created ASC', board = raw;
+  if (board === 'all' || board === 'fate' || /^ind:[a-z]+$/.test(board)) board += '@ever';   // 예전 이름
+  if (board.startsWith('daily:')){ where += ' AND daily = ?'; args = [board.slice(6)]; }
   else if (board.startsWith('week:')){ where += ' AND week = ?'; args = [board.slice(5)]; }
   else if (board.startsWith('ch:')){ const g = board.slice(3); where = 'WHERE (id = ? OR ch = ?)'; args = [g, g]; order = 'score DESC, month DESC, created ASC'; }
-  else if (board !== 'all') return bad('순위표 이름');
+  else {
+    const [cat, per] = board.split('@');
+    if (!PERIODS[per]) return bad('순위표 기간');
+    if (cat === 'fate'){ where += ' AND fate > 0'; order = 'fpct DESC, score DESC, created ASC'; }
+    else if (cat.startsWith('ind:')){ if (!IND[cat.slice(4)]) return bad('업종'); where += ' AND ind = ?'; args.push(cat.slice(4)); }
+    else if (cat !== 'all') return bad('순위표 이름');
+    if (per !== 'ever'){ where += ` AND ${per} = ?`; args.push(P[per]); }
+  }
   const stmt = q => args.length ? env.DB.prepare(q).bind(...args) : env.DB.prepare(q);
   const rows = await stmt(`SELECT id, created, score, name, founder, ind, diff, kind, month, seed, daily, ch, ranked, fate, fpct FROM scores ${where} ORDER BY ${order} LIMIT ${limit}`).all();
   const total = await stmt(`SELECT COUNT(*) AS n FROM scores ${where}`).first();
-  return new Response(JSON.stringify({board, total:total.n, today:kstDate(), week:isoWeek(kstDate()), rows:rows.results}),
-    {headers:Object.assign({}, HEADERS, {'cache-control':'public, max-age=20'})});
+  const body = JSON.stringify({board:raw, total:total.n, today:P.day, week:P.week, mon:P.mon, yr:P.yr, rows:rows.results});
+  if (memo.size > 200) memo.clear();
+  memo.set(key, {t:Date.now(), body});
+  return new Response(body, hdr);
+}
+
+/* 매일 기록 정리 — 맨 위 설명 참고. dry = true 면 지울 개수만 센다 */
+const HALL = `SELECT id FROM (SELECT id, ROW_NUMBER() OVER (PARTITION BY mon ORDER BY score DESC, created) AS r FROM scores WHERE ranked = 1 AND mon != '') WHERE r <= ${KEEP_MON}
+  UNION SELECT id FROM (SELECT id, ROW_NUMBER() OVER (PARTITION BY yr ORDER BY score DESC, created) AS r FROM scores WHERE ranked = 1 AND yr != '') WHERE r <= ${KEEP_YR}
+  UNION SELECT id FROM (SELECT id, ROW_NUMBER() OVER (PARTITION BY yr, ind ORDER BY score DESC, created) AS r FROM scores WHERE ranked = 1 AND yr != '') WHERE r <= ${KEEP_IND}
+  UNION SELECT id FROM (SELECT id, ROW_NUMBER() OVER (PARTITION BY yr ORDER BY fpct DESC, score DESC, created) AS r FROM scores WHERE ranked = 1 AND fate > 0 AND yr != '') WHERE r <= ${KEEP_FATE}`;
+async function cleanup(env, now, dry){
+  now = now || Date.now();
+  const old = now - KEEP_DAYS * 864e5, out = {};
+  const q = async (k, sql, ...a) => {
+    if (dry){ const s = sql.replace(/^DELETE FROM (\w+) WHERE/, 'SELECT COUNT(*) AS n FROM $1 WHERE'); out[k] = (await env.DB.prepare(s).bind(...a).first()).n; }
+    else out[k] = (await env.DB.prepare(sql).bind(...a).run()).meta.changes;
+  };
+  await q('unfinished', "DELETE FROM runs WHERE status != 'verified' AND created < ?", now - 864e5);
+  await q('old', `DELETE FROM scores WHERE created < ? AND id NOT IN (${HALL})`, old);
+  // 안전장치: 그래도 너무 많으면 명예의 전당 밖의 오래된 것부터
+  await q('overflow', `DELETE FROM scores WHERE id NOT IN (${HALL}) AND id IN (SELECT id FROM scores ORDER BY created DESC LIMIT -1 OFFSET ${MAX_ROWS})`);
+  if (!dry) await q('runs', "DELETE FROM runs WHERE status = 'verified' AND id NOT IN (SELECT id FROM scores)");
+  memo.clear();
+  return out;
 }
 
 /* 공유: 친구 기기가 결정 기록을 받아 같은 연대기를 다시 펼친다 */
 async function share(id, env){
   const run = ID_OK.test(id) ? await env.DB.prepare('SELECT id, status, score, err, steps, gv, params, acts FROM runs WHERE id = ?').bind(id).first() : null;
-  if (!run || run.status !== 'verified') return bad('공유할 수 없는 기록입니다', 404);
+  if (!run || run.status !== 'verified') return bad('공유할 수 없는 기록입니다 (오래된 기록은 정리되었을 수 있어요)', 404);
   const st = await runStatus(env, run), s = await env.DB.prepare('SELECT * FROM scores WHERE id = ?').bind(id).first();
   if (!s) return bad('공유할 수 없는 기록입니다', 404);
   const host = s.ch ? await env.DB.prepare('SELECT id, name, founder, score, kind, month FROM scores WHERE id = ?').bind(s.ch).first() : null;
@@ -207,8 +257,8 @@ async function sharePage(id, url, env){
   const to = GAME_URL + (s ? '?s=' + id : '');
   let title = '파운더 — 창업 시뮬레이션', desc = '회사 하나를 세우고, 지키고, 떠나보내기까지. 10년짜리 창업 시뮬레이션.';
   if (s){
-    const r = s.ranked ? (await env.DB.prepare('SELECT COUNT(*) AS n FROM scores WHERE ranked = 1 AND score > ?').bind(s.score).first()).n + 1 : 0;
-    title = `${s.name} — ${num(s.score)}점${r ? ` · 전체 ${r}위` : ''}${s.fate && s.ranked ? ` · 평행우주 상위 ${Math.round((100 - s.fpct) * 10) / 10}%` : ''}`;
+    const r = s.ranked && s.yr ? (await env.DB.prepare('SELECT COUNT(*) AS n FROM scores WHERE ranked = 1 AND yr = ? AND score > ?').bind(s.yr, s.score).first()).n + 1 : 0;
+    title = `${s.name} — ${num(s.score)}점${r ? ` · ${s.yr}년 ${r}위` : ''}${s.fate && s.ranked ? ` · 평행우주 상위 ${Math.round((100 - s.fpct) * 10) / 10}%` : ''}`;
     desc = `${s.founder} 대표 · ${IND[s.ind] ? IND[s.ind].name : ''} · ${KIND_TXT[s.kind] || ''} ${s.month}개월. 같은 회사로 도전해 보세요 — 파운더`;
   }
   const html = `<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>${esc(title)}</title>
@@ -242,4 +292,6 @@ export default {
       return bad('서버 오류: ' + (e && e.message), 500);
     }
   },
+  // 매일 0시 20분(한국) 기록 정리 — tools/deploy.js 가 Cron 을 건다
+  async scheduled(event, env, ctx){ ctx.waitUntil(cleanup(env)); },
 };

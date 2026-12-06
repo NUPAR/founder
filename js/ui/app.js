@@ -350,12 +350,26 @@ function renderChronicle(){
   window.scrollTo(0, 0);
   renderOnlineBox();
 }
-/* ---------- 온라인 랭킹 ---------- */
-const BOARD_NAME = b => b === 'all' ? '전체' : b === 'fate' ? '운명' : b.startsWith('daily:') ? '오늘의 챌린지' : b.startsWith('week:') ? '이번 주' : b.startsWith('ind:') && IND[b.slice(4)] ? IND[b.slice(4)].short : b;
+/* ---------- 온라인 랭킹 ----------
+   순위표 이름 = 종류@기간 (all · fate · ind:saas … @ day · week · mon · yr · ever), 그리고 daily:날짜 · ch:id */
+const PERIOD_NAME = {day:'오늘', week:'이번 주', mon:'이번 달', yr:'올해', ever:'역대'};
+const RETAIN_NOTE = '최근 40일 기록은 모두 남습니다. 그보다 오래된 기록은 달마다 상위 10개, 해마다 상위 100개 · 업종별 상위 20개 · 운명 상위 50개만 「역대」 명예의 전당에 남고 나머지는 정리됩니다.';
+function boardParts(b){
+  if (b === 'all' || b === 'fate' || /^ind:[a-z]+$/.test(b)) b += '@ever';
+  const [cat, per] = b.split('@');
+  return PERIOD_NAME[per] ? {cat, per} : null;
+}
+const CAT_NAME = cat => cat === 'all' ? '종합' : cat === 'fate' ? '운명' : cat.startsWith('ind:') && IND[cat.slice(4)] ? IND[cat.slice(4)].short : cat;
+function BOARD_NAME(b){
+  const p = boardParts(b);
+  if (p) return `${PERIOD_NAME[p.per]} ${CAT_NAME(p.cat)}`;
+  return b.startsWith('daily:') ? '오늘의 챌린지' : b.startsWith('week:') ? '이번 주' : b;
+}
 function rankLine(r, c){
   if (!r || !r.all) return '';
-  const parts = [`전체 <b>${r.all}위</b>`, `${IND[c.ind].short} ${r.ind}위`, `이번 주 ${r.week}위`];
-  if (r.fate) parts.unshift(`운명 <b>${r.fate}위</b>`);
+  const parts = r.day ? [`오늘 <b>${r.day}위</b>`, `이번 주 ${r.week}위`, `이번 달 ${r.mon}위`, `올해 ${r.yr}위`, `역대 ${r.all}위`, `올해 ${IND[c.ind].short} ${r.ind}위`]
+    : [`역대 <b>${r.all}위</b>`, `${IND[c.ind].short} ${r.ind}위`, `이번 주 ${r.week}위`];
+  if (r.fate) parts.unshift(`이번 달 운명 <b>${r.fate}위</b>`);
   if (r.daily) parts.push(`오늘의 챌린지 <b>${r.daily}위</b>`);
   return parts.join(' · ');
 }
@@ -377,7 +391,7 @@ function renderOnlineBox(){
     const rl = rankLine(sub.rank, c); if (rl) s += `<p class="hint">${rl}</p>`;
     s += `<div class="rank-list" id="ch-board"></div>
       <button class="btn primary" data-ui="share">${ic('share', 'sm')}친구에게 공유하기</button>
-      ${zero ? '' : `<button class="btn sm" data-ui="board" data-b="${c.fate ? 'fate' : c.daily ? 'daily:' + c.daily : 'all'}">${ic('rank', 'sm')}순위표 보기</button>`}`;
+      ${zero ? '' : `<button class="btn sm" data-ui="board" data-b="${c.fate ? 'fate@mon' : c.daily ? 'daily:' + c.daily : 'all@day'}">${ic('rank', 'sm')}순위표 보기</button>`}`;
   }
   else if (np) s += `<p class="hint">${esc(np)}. 다음 회사부터 이름을 바꿔 주세요.</p>`;
   else {
@@ -493,7 +507,7 @@ function startChallenge(){
 function clearShareUrl(){ try { if (location.search) history.replaceState(null, '', location.pathname + location.hash); } catch (e) {} }
 function boardRows(d, mine, host, sel){
   if (!d.rows.length) return '<p class="hint">아직 기록이 없습니다. 첫 번째 주인공이 되어 보세요.</p>';
-  const fb = d.board === 'fate';
+  const fb = d.board.startsWith('fate');
   return d.rows.map((r, i) => `<div class="r ${mine.has(r.id) ? 'me' : ''} ${r.id === sel ? 'sel' : ''}"><span class="n">${i + 1}</span><span>${esc(r.name)}${r.id === host ? ' <em class="tag">도전장</em>' : ''} <small class="dim">${esc(r.founder)} · ${r.fate ? `운명 ${fateNo(r.fate)} · ` : ''}${IND[r.ind] ? IND[r.ind].short : ''} · ${OVER_TXT[r.kind] ? OVER_TXT[r.kind][0] : ''} ${r.month}개월${fb ? ` · ${num(r.score)}점` : ''}</small></span><span class="s">${fb ? `상위 ${Math.round((100 - r.fpct) * 10) / 10}%` : num(r.score)}</span></div>`).join('');
 }
 async function loadTitleBoard(board){
@@ -510,13 +524,23 @@ async function loadTitleBoard(board){
   } catch (e) { if ($('#title-board')) $('#title-board').innerHTML = `<p class="hint">${esc(e.message)}</p>`; }
 }
 async function showBoard(board){
-  const tabs = [['all', '전체'], ['fate', '운명'], ['daily:' + Online.today(), '오늘의 챌린지'], ['week:' + Online.week(), '이번 주'], ...IND_KEYS.map(k => ['ind:' + k, IND[k].short])];
+  const p = boardParts(board), daily = 'daily:' + Online.today();
+  if (p) board = p.cat + '@' + p.per;
+  const cur = p || {cat:'all', per:'week'};
+  // 위 줄: 무엇으로 겨루나 (종합 · 운명 · 업종 · 오늘의 챌린지)   아래 줄: 언제 (오늘 … 역대)
+  const cats = [['all', '종합'], ['fate', '운명'], ...IND_KEYS.map(k => ['ind:' + k, IND[k].short])];
+  const catBtns = cats.map(([k, n]) => `<button class="btn sm ${p && p.cat === k ? 'on' : ''}" data-ui="board" data-b="${k}@${cur.per}">${n}</button>`).join('')
+    + `<button class="btn sm ${board === daily ? 'on' : ''}" data-ui="board" data-b="${daily}">오늘의 챌린지</button>`;
+  const perBtns = Object.keys(PERIOD_NAME).map(k => `<button class="btn sm ${p && p.per === k ? 'on' : ''}" data-ui="board" data-b="${cur.cat}@${k}">${PERIOD_NAME[k]}</button>`).join('');
   openModal(`<div class="head plain"><div><div class="kicker ink">온라인 랭킹 · 서버가 재생해 확인한 점수</div><h2>${esc(BOARD_NAME(board))} 순위</h2></div></div>
-    <div class="board-tabs">${tabs.map(([b, n]) => `<button class="btn sm ${b === board ? 'on' : ''}" data-ui="board" data-b="${b}">${n}</button>`).join('')}</div>
-    <div class="rank-list board-list" id="board-list"><p class="hint">불러오는 중…</p></div>`, {close:true, wide:true});
+    <div class="board-tabs">${catBtns}</div>
+    <div class="board-tabs period">${perBtns}</div>
+    <div class="rank-list board-list" id="board-list"><p class="hint">불러오는 중…</p></div>
+    <p class="hint board-keep">${RETAIN_NOTE}</p>`, {close:true, wide:true});
   try {
     const d = await Online.top(board, 50), el = $('#board-list'); if (!el) return;
-    el.innerHTML = boardRows(d, Online.myIds()) + `<p class="hint" style="margin-top:8px">모두 ${num(d.total)}개 기록 · 위 50개</p>`;
+    const span = p && p.per !== 'ever' ? ` <span class="dim">(${p.per === 'day' ? d.today : p.per === 'week' ? d.week : p.per === 'mon' ? d.mon : d.yr})</span>` : '';
+    el.innerHTML = boardRows(d, Online.myIds()) + `<p class="hint" style="margin-top:8px">모두 ${num(d.total)}개 기록 · 위 50개${span}</p>`;
   } catch (e) { const el = $('#board-list'); if (el) el.innerHTML = `<p class="hint">${esc(e.message)}</p>`; }
 }
 async function saveCard(btn){
@@ -671,10 +695,11 @@ function showTitle(){
         <h3>내 기록</h3>
         <div class="rank-list">${recs.length ? recs.slice(0, 10).map((r, i) => `<div class="r"><span class="n">${i + 1}</span><span>${esc(r.name)} <small class="dim">${IND[r.ind] ? IND[r.ind].short : ''} · ${OVER_TXT[r.kind] ? OVER_TXT[r.kind][0] : ''} ${r.month}개월</small></span><span class="s">${num(r.score)}</span></div>`).join('') : '<p class="hint">아직 끝까지 간 회사가 없습니다.</p>'}</div>
         <h3 style="margin-top:22px">온라인 랭킹</h3>
-        <div class="board-tabs">${[['all', '전체'], ['fate', '운명'], ['daily:' + Online.today(), '오늘의 챌린지'], ['week:' + Online.week(), '이번 주']].map(([b, n]) => `<button class="btn sm" data-ui="tboard" data-b="${b}">${n}</button>`).join('')}</div>
+        <div class="board-tabs">${[['all@day', '오늘'], ['all@week', '이번 주'], ['all@mon', '이번 달'], ['all@yr', '올해'], ['all@ever', '역대'], ['fate@mon', '운명'], ['daily:' + Online.today(), '챌린지']].map(([b, n]) => `<button class="btn sm" data-ui="tboard" data-b="${b}">${n}</button>`).join('')}</div>
         <div class="rank-list" id="title-board"></div>
-        <button class="btn sm ghost" style="margin-top:6px" data-ui="board" data-b="all">${ic('rank', 'sm')}순위표 전체 보기</button>
+        <button class="btn sm ghost" style="margin-top:6px" data-ui="board">${ic('rank', 'sm')}순위표 전체 보기</button>
         <p class="hint">게임이 끝나면 연대기 화면에서 올릴 수 있습니다. 서버가 모든 결정을 다시 재생해 확인한 점수만 오르고, 파산(0점) 기록은 오르지 않습니다.</p>
+        <p class="hint">${RETAIN_NOTE}</p>
         <h3 style="margin-top:22px">업적 <small class="num" style="float:right;font-weight:500">${Object.keys(ach).length} / ${Chron.ACH.length}</small></h3>
         <div class="ach-grid">${Chron.ACH.map(a => `<div class="ach ${ach[a.id] ? 'on' : ''}" title="${esc(a.d)}">${ic(a.icon)}<div><b>${esc(a.n)}</b><small>${esc(a.d)}</small></div></div>`).join('')}</div>
         <h3 style="margin-top:22px">점수는 이렇게</h3>
@@ -683,7 +708,7 @@ function showTitle(){
     </div>
     <div class="foot-note">파운더 · 이지민 제작 · 모든 회사와 인물은 가상입니다</div>
   </div>`;
-  loadTitleBoard(ui.tboard || 'all');
+  loadTitleBoard(ui.tboard || 'all@week');
 }
 function readForm(){
   const f = $('#f-founder'), n = $('#f-name'), s = $('#f-seed');
@@ -759,8 +784,8 @@ document.addEventListener('click', e => {
     case 'card': saveCard(b); break;
     case 'lastchron': lastChronicle(); break;
     case 'submit': doSubmit(); break;
-    case 'board': showBoard(b.dataset.b || 'all'); break;
-    case 'tboard': loadTitleBoard(b.dataset.b || 'all'); break;
+    case 'board': showBoard(b.dataset.b || ui.tboard || 'all@week'); break;
+    case 'tboard': loadTitleBoard(b.dataset.b || 'all@week'); break;
     case 'share': doShare(); break;
     case 'copyshare': { const t = $('#share-text'); if (t){ t.select(); copyText(t.value).then(ok => toast(ok ? '복사했습니다.' : '복사하지 못했습니다. 직접 선택해 복사해 주세요.', ok ? '' : 'bad')); } break; }
     case 'accept': acceptChallenge(); break;
