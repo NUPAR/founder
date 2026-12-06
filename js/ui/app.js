@@ -319,9 +319,10 @@ function renderOnlineBox(){
   if (!mine){ el.innerHTML = s + '<p class="hint">이 기기에서 마지막으로 끝낸 게임만 올리고 공유할 수 있습니다.</p>'; return; }
   const sub = Online.subOf(L), np = Online.nameProblem(L.params), p = ui.onlineProg;
   if (chal) s += compareHtml(L.ch, c);
+  if (zero) s += `<p class="note-x">${ic('alert', 'sm')}<span><b>파산(0점) 기록은 순위표에 오르지 않습니다.</b> 서버 검증을 거쳐 공유 링크와 도전장에만 쓰입니다. 순위표에는 0점보다 큰 기록만 오릅니다.</span></p>`;
   if (p != null) s += `<p class="hint">${p > 0 ? `서버가 결정 ${num(L.acts.length)}개를 처음부터 다시 재생해 점수를 확인하는 중…` : '기록을 서버로 보내는 중…'}</p><div class="bar"><i style="width:${Math.round(p * 100)}%"></i></div><p class="num dim" style="margin:4px 0 0;font-size:12px">${Math.round(p * 100)}%</p>`;
   else if (sub && sub.status === 'verified'){
-    s += `<p class="ok">${ic('check', 'sm')} 검증 완료 — <span class="num">${num(sub.score)}</span>점${zero ? ' <small class="dim">(순위표 밖)</small>' : ''}</p>`;
+    s += `<p class="ok">${ic('check', 'sm')} ${zero ? '공유 링크 준비 완료' : `검증 완료 — <span class="num">${num(sub.score)}</span>점`}</p>`;
     const rl = rankLine(sub.rank, c); if (rl) s += `<p class="hint">${rl}</p>`;
     s += `<div class="rank-list" id="ch-board"></div>
       <button class="btn primary" data-ui="share">${ic('share', 'sm')}친구에게 공유하기</button>
@@ -331,7 +332,7 @@ function renderOnlineBox(){
   else {
     if (sub && (sub.status === 'rejected' || sub.status === 'error')) s += `<p class="bad" style="font-size:13px">${esc(sub.error || '올리지 못했습니다')}</p>`;
     const names = `회사 「${esc(c.name)}」${josa(c.name, '과/와').slice(c.name.length)} 대표 「${esc(c.founderName)}」 이름이`;
-    s += `<p class="hint">${zero ? `0점(파산) 기록은 순위표에 오르지 않지만, 친구에게 보여 줄 공유 링크는 만들 수 있습니다. ${names} 링크를 받은 사람에게 보입니다.`
+    s += `<p class="hint">${zero ? `친구에게 보여 줄 공유 링크는 만들 수 있습니다. ${names} 링크를 받은 사람에게 보입니다.`
       : `${names} 공개 순위표에 올라갑니다. 올리면 친구에게 보낼 공유 링크도 생깁니다.`}${chal ? ' 올려야 도전장 순위표에 함께 오릅니다.' : ''} 서버가 모든 결정을 다시 재생해 점수를 확인합니다.</p>
       <button class="btn primary" data-ui="submit">${ic(zero ? 'share' : 'rank', 'sm')}${sub && sub.status === 'pending' ? '검증 이어서 하기' : chal ? '도전 결과 올리기' : zero ? '공유 링크 만들기' : '온라인 랭킹에 올리기'}</button>`;
   }
@@ -374,7 +375,7 @@ async function doSubmit(){
   if (st.status === 'verified'){
     Sound.play('mile');
     const r = st.rank || {};
-    toast(L.ch ? `도전 결과를 올렸습니다 — 도전장 ${r.ch || '?'}위` : st.ranked ? `온라인 랭킹에 올랐습니다 — 전체 ${r.all || '?'}위` : '공유 링크를 만들었습니다');
+    toast(L.ch ? `도전 결과를 올렸습니다 — 도전장 ${r.ch || '?'}위` : st.ranked ? `온라인 랭킹에 올랐습니다 — 전체 ${r.all || '?'}위` : '공유 링크를 만들었습니다 (파산 기록은 순위표에 오르지 않습니다)');
   }
   else toast(st.error || '올리지 못했습니다', 'bad');
 }
@@ -451,7 +452,9 @@ async function loadTitleBoard(board){
   try {
     const d = await Online.top(board, 10);
     if (ui.tboard !== board || !$('#title-board')) return;
-    $('#title-board').innerHTML = boardRows(d, Online.myIds()) + (d.total > 10 ? `<p class="hint" style="margin-top:6px">모두 ${num(d.total)}개 기록</p>` : '');
+    const un = Online.unranked();
+    $('#title-board').innerHTML = boardRows(d, Online.myIds()) + (d.total > 10 ? `<p class="hint" style="margin-top:6px">모두 ${num(d.total)}개 기록</p>` : '')
+      + (un ? `<p class="note-x" style="margin-top:8px">${ic('alert', 'sm')}<span>내가 올린 파산(0점) 기록 ${un}개는 순위표에 없습니다. 공유 링크와 도전장에서만 보입니다.</span></p>` : '');
   } catch (e) { if ($('#title-board')) $('#title-board').innerHTML = `<p class="hint">${esc(e.message)}</p>`; }
 }
 async function showBoard(board){
@@ -532,7 +535,7 @@ function showTitle(){
         <div class="board-tabs">${[['all', '전체'], ['daily:' + Online.today(), '오늘의 챌린지'], ['week:' + Online.week(), '이번 주']].map(([b, n]) => `<button class="btn sm" data-ui="tboard" data-b="${b}">${n}</button>`).join('')}</div>
         <div class="rank-list" id="title-board"></div>
         <button class="btn sm ghost" style="margin-top:6px" data-ui="board" data-b="all">${ic('rank', 'sm')}순위표 전체 보기</button>
-        <p class="hint">게임이 끝나면 연대기 화면에서 올릴 수 있습니다. 서버가 모든 결정을 다시 재생해 확인한 점수만 오릅니다.</p>
+        <p class="hint">게임이 끝나면 연대기 화면에서 올릴 수 있습니다. 서버가 모든 결정을 다시 재생해 확인한 점수만 오르고, 파산(0점) 기록은 오르지 않습니다.</p>
         <h3 style="margin-top:22px">업적 <small class="num" style="float:right;font-weight:500">${Object.keys(ach).length} / ${Chron.ACH.length}</small></h3>
         <div class="ach-grid">${Chron.ACH.map(a => `<div class="ach ${ach[a.id] ? 'on' : ''}" title="${esc(a.d)}">${ic(a.icon)}<div><b>${esc(a.n)}</b><small>${esc(a.d)}</small></div></div>`).join('')}</div>
         <h3 style="margin-top:22px">점수는 이렇게</h3>

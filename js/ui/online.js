@@ -28,6 +28,8 @@ const Online = (() => {
   const last = () => Save.ls.get('founder.last.v1');
   const subOf = L => (L ? subs()[L.ts] : null) || null;
   const myIds = () => new Set(Object.values(subs()).filter(s => s.status === 'verified').map(s => s.id));
+  /* 검증은 됐지만 0점(파산)이라 순위표에 없는 내 기록 수 */
+  const unranked = () => Object.values(subs()).filter(s => s.status === 'verified' && (s.ranked === false || s.score === 0)).length;
   /* 이름에 쓸 수 없는 글자가 있으면 사유를 돌려준다 */
   function nameProblem(p){
     if (!NAME_OK.test(p.name)) return '회사 이름에 쓸 수 없는 글자가 있습니다 (한글·영문·숫자만)';
@@ -76,5 +78,5 @@ const Online = (() => {
     const w = 1 + Math.round(((d - jan4) / 864e5 - 3 + ((jan4.getUTCDay() + 6) % 7)) / 7);
     return `${y}-W${String(w).padStart(2, '0')}`;
   }
-  return {submit, top, last, subOf, myIds, nameProblem, share, shareUrl, today, week, get busy(){ return busy; }};
+  return {submit, top, last, subOf, myIds, unranked, nameProblem, share, shareUrl, today, week, get busy(){ return busy; }};
 })();
