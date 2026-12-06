@@ -48,6 +48,7 @@ function doAct(a, quiet, sure){
   if (out.projDone){ const p = PROJ[out.projDone]; feedAdd(p.icon, `<b>${esc(p.name)}</b> 개발 완료 — ${esc(p.desc)}`, 'good', true); }
   for (const m of out.miles) ui.miles.push(m);
   for (const q of out.cues) Sound.play(q);
+  if (isEnd) universeTick(true);
   if (r.msg && !isEnd){
     if (a[0] === 'choose' || a[0] === 'neg') {/* 모달에서 보여 줌 */}
     else { toast(r.msg); if (/채용|영입|합류|인수|이전|차입|유치|착수|매각|임명/.test(r.msg)) feedAdd('dot', esc(r.msg), ''); }
@@ -82,6 +83,40 @@ function flow(){
   if (C.pending.length){ showPending(); return; }
   if (ui.miles.length){ const id = ui.miles.shift(); ui.mile = id; showMilestone(id); return; }
 }
+
+/* ---------- 평행우주: 매달 순위 · 예언 · 단신 ---------- */
+const U_TIERS = [50, 25, 10, 5, 1];
+function universeTick(announce){
+  if (!C) return;
+  const P = prophecy(C);
+  if (P){
+    const st = prophecyState(C, P);
+    if (announce && ui.pstate === 'pending' && st === 'broken' && !C.over && P.k !== 'star'){
+      feedAdd('star', `<b>예언을 깼다</b> — 창간호의 「${esc(P.t)}」(평행우주 ${P.p}%)는 빗나갔다.`, 'gold', true);
+      toast(`예언을 깼습니다 — 「${P.t}」`); Sound.play('mile');
+    }
+    ui.pstate = st;
+  }
+  const M = C.month, r = Universe.rank(C, M, scoreNow(C));
+  if (!r) return;
+  ui.urank = ui.urank || {}; ui.urank[M] = r;
+  const top = r / Universe.N * 100, tier = U_TIERS.filter(t => top <= t).length;
+  if (ui.utier == null || !announce || M < 6) ui.utier = Math.max(ui.utier || 0, M < 6 ? 0 : tier);
+  else if (tier > ui.utier){ ui.utier = tier; if (!C.over){ toast(`평행우주 상위 ${U_TIERS[tier - 1]}% 진입 — ${num(Universe.N)}개 중 ${num(r)}번째`); Sound.play('good'); } }
+  if (announce && !C.over) for (const [tone, t] of universeNews(C, M - 1)) feedAdd(tone === 'good' ? 'trophy' : 'chartdown', esc(t), tone === 'good' ? 'gold' : '');
+}
+Universe.on(() => {
+  const fp = $('#fate-prog'); if (fp) fp.textContent = Math.round(Universe.progress() * 100) + '%';
+  const fs = $('.fate-screen'), fp2 = ui.fateParams;
+  if (fs && fp2 && Universe.ready(fp2) && $('#fate-odds .wait')){
+    $('#fate-odds').innerHTML = fateOddsHtml(fateStats(fp2)); const P = prophecy(fp2); if (P) $('#fate-proph').innerHTML = prophHtml(P); fateCountUp();
+  }
+  if (C && $('#game') && !C.over){
+    if (Universe.ready(C)) universeTick(false);
+    if (ui.tab === 'overview' && !ui.drag) render();
+  }
+  if (C && C.over && $('#fate-box')) $('#fate-box').outerHTML = Chron.fateBox(C);
+});
 
 /* ---------- 피드 ---------- */
 function feedMonth(m){ ui.feed.unshift({m, items:[]}); if (ui.feed.length > 24) ui.feed.pop(); }
@@ -144,7 +179,7 @@ function render(){
   const g = $('#game'); g.dataset.sec = ui.tab; g.style.setProperty('--ic', IND_COLOR[c.ind]);
   $('#m-logo').textContent = [...c.name][0] || '?';
   $('#m-name').textContent = c.name;
-  $('#m-sub').innerHTML = `<span class="chip">${esc(c.I.name)}</span>대표 ${esc(c.founderName)}${c.cofounder && !c.cofounder.left ? ` · 공동창업 ${esc(c.cofounder.name)}` : ''} · 창업 ${c.month}개월 차${Save.ch && !c.over ? ` · <span class="ch-goal">${ic('swords', 'sm')}「${esc(Save.ch.name)}」 ${num(Save.ch.score)}점에 도전 중</span>` : ''}`;
+  $('#m-sub').innerHTML = `<span class="chip">${esc(c.I.name)}</span>대표 ${esc(c.founderName)}${c.cofounder && !c.cofounder.left ? ` · 공동창업 ${esc(c.cofounder.name)}` : ''} · 창업 ${c.month}개월 차${c.fate ? ` · <span class="fate-tag">${ic('dice', 'sm')}운명 ${fateNo(c.fate)}</span>` : ''}${Save.ch && !c.over ? ` · <span class="ch-goal">${ic('swords', 'sm')}「${esc(Save.ch.name)}」 ${num(Save.ch.score)}점에 도전 중</span>` : ''}`;
   /* 시세표: 국내 증시처럼 상승 ▲ 빨강, 하락 ▼ 파랑 */
   const d = (cur, p, f) => p == null || cur === p ? '<span class="dim">―</span>' : `<span class="${cur > p ? 'up' : 'dn'}">${cur > p ? '▲' : '▼'}${(f || won)(Math.abs(cur - p))}</span>`;
   const h = c.history, ph = h.length >= 2 ? h[h.length - 2] : null, hs = h.slice(-24);
@@ -296,6 +331,7 @@ function showEnding(){
 }
 function renderChronicle(){
   const R = ui.chron; if (!R) return showTitle();
+  Universe.start(R.c);
   const c = R.c, H = R.ch.head, parts = Chron.html(c, R.ch, {fresh:R.fresh, best:R.best, shared:!!R.shared});
   stopAuto(); closeModal(true);
   const tb = $('.toasts'); if (tb) tb.innerHTML = '';
@@ -315,10 +351,11 @@ function renderChronicle(){
   renderOnlineBox();
 }
 /* ---------- 온라인 랭킹 ---------- */
-const BOARD_NAME = b => b === 'all' ? '전체' : b.startsWith('daily:') ? '오늘의 챌린지' : b.startsWith('week:') ? '이번 주' : b.startsWith('ind:') && IND[b.slice(4)] ? IND[b.slice(4)].short : b;
+const BOARD_NAME = b => b === 'all' ? '전체' : b === 'fate' ? '운명' : b.startsWith('daily:') ? '오늘의 챌린지' : b.startsWith('week:') ? '이번 주' : b.startsWith('ind:') && IND[b.slice(4)] ? IND[b.slice(4)].short : b;
 function rankLine(r, c){
   if (!r || !r.all) return '';
   const parts = [`전체 <b>${r.all}위</b>`, `${IND[c.ind].short} ${r.ind}위`, `이번 주 ${r.week}위`];
+  if (r.fate) parts.unshift(`운명 <b>${r.fate}위</b>`);
   if (r.daily) parts.push(`오늘의 챌린지 <b>${r.daily}위</b>`);
   return parts.join(' · ');
 }
@@ -340,7 +377,7 @@ function renderOnlineBox(){
     const rl = rankLine(sub.rank, c); if (rl) s += `<p class="hint">${rl}</p>`;
     s += `<div class="rank-list" id="ch-board"></div>
       <button class="btn primary" data-ui="share">${ic('share', 'sm')}친구에게 공유하기</button>
-      ${zero ? '' : `<button class="btn sm" data-ui="board" data-b="${c.daily ? 'daily:' + c.daily : 'all'}">${ic('rank', 'sm')}순위표 보기</button>`}`;
+      ${zero ? '' : `<button class="btn sm" data-ui="board" data-b="${c.fate ? 'fate' : c.daily ? 'daily:' + c.daily : 'all'}">${ic('rank', 'sm')}순위표 보기</button>`}`;
   }
   else if (np) s += `<p class="hint">${esc(np)}. 다음 회사부터 이름을 바꿔 주세요.</p>`;
   else {
@@ -456,7 +493,8 @@ function startChallenge(){
 function clearShareUrl(){ try { if (location.search) history.replaceState(null, '', location.pathname + location.hash); } catch (e) {} }
 function boardRows(d, mine, host, sel){
   if (!d.rows.length) return '<p class="hint">아직 기록이 없습니다. 첫 번째 주인공이 되어 보세요.</p>';
-  return d.rows.map((r, i) => `<div class="r ${mine.has(r.id) ? 'me' : ''} ${r.id === sel ? 'sel' : ''}"><span class="n">${i + 1}</span><span>${esc(r.name)}${r.id === host ? ' <em class="tag">도전장</em>' : ''} <small class="dim">${esc(r.founder)} · ${IND[r.ind] ? IND[r.ind].short : ''} · ${OVER_TXT[r.kind] ? OVER_TXT[r.kind][0] : ''} ${r.month}개월</small></span><span class="s">${num(r.score)}</span></div>`).join('');
+  const fb = d.board === 'fate';
+  return d.rows.map((r, i) => `<div class="r ${mine.has(r.id) ? 'me' : ''} ${r.id === sel ? 'sel' : ''}"><span class="n">${i + 1}</span><span>${esc(r.name)}${r.id === host ? ' <em class="tag">도전장</em>' : ''} <small class="dim">${esc(r.founder)} · ${r.fate ? `운명 ${fateNo(r.fate)} · ` : ''}${IND[r.ind] ? IND[r.ind].short : ''} · ${OVER_TXT[r.kind] ? OVER_TXT[r.kind][0] : ''} ${r.month}개월${fb ? ` · ${num(r.score)}점` : ''}</small></span><span class="s">${fb ? `상위 ${Math.round((100 - r.fpct) * 10) / 10}%` : num(r.score)}</span></div>`).join('');
 }
 async function loadTitleBoard(board){
   ui.tboard = board;
@@ -472,7 +510,7 @@ async function loadTitleBoard(board){
   } catch (e) { if ($('#title-board')) $('#title-board').innerHTML = `<p class="hint">${esc(e.message)}</p>`; }
 }
 async function showBoard(board){
-  const tabs = [['all', '전체'], ['daily:' + Online.today(), '오늘의 챌린지'], ['week:' + Online.week(), '이번 주'], ...IND_KEYS.map(k => ['ind:' + k, IND[k].short])];
+  const tabs = [['all', '전체'], ['fate', '운명'], ['daily:' + Online.today(), '오늘의 챌린지'], ['week:' + Online.week(), '이번 주'], ...IND_KEYS.map(k => ['ind:' + k, IND[k].short])];
   openModal(`<div class="head plain"><div><div class="kicker ink">온라인 랭킹 · 서버가 재생해 확인한 점수</div><h2>${esc(BOARD_NAME(board))} 순위</h2></div></div>
     <div class="board-tabs">${tabs.map(([b, n]) => `<button class="btn sm ${b === board ? 'on' : ''}" data-ui="board" data-b="${b}">${n}</button>`).join('')}</div>
     <div class="rank-list board-list" id="board-list"><p class="hint">불러오는 중…</p></div>`, {close:true, wide:true});
@@ -506,8 +544,85 @@ const BG_COLOR = {dev:COL.blue, sales:COL.orange, consult:COL.slate, student:COL
 const COF_COLOR = {none:COL.slate, tech:COL.blue, sales:COL.orange, design:COL.plum};
 const DIFF_COLOR = {easy:COL.green, normal:COL.blue, hard:COL.red};
 const NAME_IDEAS = ['오늘랩스', '모퉁이', '느린바람', '첫단추', '작은불꽃', '새벽공방', '다음칸', '한걸음', '푸른점', '나무상자'];
+/* ---------- 운명 뽑기 — 출생 신고 같은 호외 한 장 ---------- */
+const FATE_BG = {dev:'개발자 출신', sales:'영업 출신', consult:'컨설턴트 출신', student:'대학 4학년'};
+const fateNo = n => '#' + String(n).padStart(3, '0');
+function drawFate(){
+  readForm();
+  const a = new Uint32Array(1); let n;
+  do { crypto.getRandomValues(a); n = 1 + a[0] % FATE_N; } while (n === ui.fateN && FATE_N > 1);
+  showFate(n);
+}
+/* 세상 예보: 시드가 정한 10년의 경기 흐름을 흐릿하게 (몇 년 차 무렵) */
+function forecast(seed){
+  const W = buildWorld(seed), out = [];
+  let e = 0, v = 0; for (let m = 1; m <= 24; m++){ e += W[m].econ; v += W[m].climate; } e /= 24; v /= 24;
+  out.push({t:`첫 2년 경기 ${e >= 1.02 ? '맑음' : e <= 0.98 ? '흐림' : '구름 조금'}`, tone:e >= 1.02 ? 'good' : e <= 0.98 ? 'bad' : ''});
+  out.push({t:`첫 2년 투자 시장 ${v >= 1.1 ? '뜨거움' : v <= 0.92 ? '차가움' : '보통'}`, tone:v >= 1.1 ? 'good' : v <= 0.92 ? 'bad' : ''});
+  const first = k => { for (let m = 1; m <= MAX_MONTHS; m++) if (W[m][k]) return m; return 0; };
+  [['winter', '투자 혹한기', 'bad'], ['crash', '증시 폭락', 'bad'], ['boom', '투자 붐', 'good'], ['ai', 'AI 열풍', 'good'], ['rates', '금리 인상', 'bad']]
+    .map(([k, t, tone]) => ({m:first(k), t, tone})).filter(x => x.m).sort((a, b) => a.m - b.m).slice(0, 3)
+    .forEach(x => out.push({t:`${Math.ceil(x.m / 12)}년 차 무렵 ${x.t}`, tone:x.tone}));
+  return out;
+}
+function fateOddsHtml(S){
+  if (!S) return `<div class="odds wait"><span>평행우주를 계산하는 중… <b class="num" id="fate-prog">${Math.round(Universe.progress() * 100)}%</b></span></div>`;
+  const P = v => Math.round(v / S.B * 100);
+  return `<div class="odds">
+    <div class="bad"><b class="num" data-count="${P(S.b36)}">0</b><i>%</i><small>3년 안에 파산</small></div>
+    <div class="good"><b class="num" data-count="${P(S.ex)}">0</b><i>%</i><small>상장 · 매각</small></div>
+    <div><b class="num" data-count="${S.med}">0</b><i>점</i><small>${S.med > 0 ? '점수 중앙값' : '중앙값 — 절반 넘게 파산'}</small></div></div>`;
+}
+function showFate(n){
+  stopAuto(); C = null; closeModal(true); ui.fateN = n; { const tb = $('.toasts'); if (tb) tb.innerHTML = ''; }
+  const f = fateSpec(n), diff = form.diff;
+  const name = (form.name || '오늘랩스').slice(0, 12), founder = (form.founder || '김창업').slice(0, 10);
+  const p = ui.fateParams = {seed:f.seed, ind:f.ind, diff, bg:f.bg, cof:f.cof, name, founder, daily:'', fate:n};
+  Universe.start(p);
+  const S = fateStats(p), P = prophecy(p), I = IND[f.ind], CF = COFOUNDERS[f.cof], R = fateRow(n, diff);
+  const fc = forecast(f.seed), cofLine = f.cof === 'none' ? '곁에는 아무도 없습니다. 지분 100%, 모든 짐도 혼자 집니다.' : `곁에는 ${josa(CF.name, '이/가')} 있습니다. 지분 ${pct(CF.equity, 0)}를 나눕니다.`;
+  const L = (d, html, cls) => `<div class="fl ${cls || ''}" style="--d:${d}">${html}</div>`;
+  app.innerHTML = `<div class="screen fate-screen">
+    <div class="mast-top"><span class="num">${KST().replace(/-/g, '.')}</span><span class="sp"></span><span class="fate-ex">호외</span><span class="sp"></span><span class="num">운명 ${fateNo(n)}</span></div>
+    <div class="mast-band"></div>
+    <div class="fate-paper">
+      ${L(0, `<div class="kicker">운명 ${fateNo(n)} · ${esc(DIFFS[diff].name)}</div>`)}
+      <h1 class="fate-h">${L(1, `${START_YEAR}년 1월,`)}${L(2, `${esc(FATE_BG[f.bg])} <u>${esc(founder)}</u> 대표가`)}${L(3, `<em style="--tc:${IND_COLOR[f.ind]}">${ic(I.icon)}${esc(I.name)}</em> 회사 「${esc(name)}」${esc(josa(name, '을/를').slice(name.length))} 차립니다.`)}</h1>
+      ${L(4, `<p class="fate-cof">${esc(cofLine)} <span class="dim">${esc(BACKGROUNDS[f.bg].desc)}</span></p>`)}
+      <div class="fate-grid">
+        ${L(5, `<div class="label">세상 예보</div><ul class="fc">${fc.map(x => `<li class="${x.tone}">${esc(x.t)}</li>`).join('')}</ul>`, 'fate-fc')}
+        ${L(6, `<div class="label">같은 운명에서 출발한 평행우주 ${num(Universe.N)}개는</div><div id="fate-odds">${fateOddsHtml(S)}</div>`, 'fate-odds')}
+      </div>
+      ${R ? L(7, `<div class="label">출발선</div><div class="big">운명 ${FATE_N}개 가운데 <b>상위 ${R.sp}%</b></div><div class="track"><i style="left:${R.sp}%"></i><span>좋은 운명</span><span>나쁜 운명</span></div>`, 'fate-start') : ''}
+      ${L(8, `<div id="fate-proph">${P ? prophHtml(P) : ''}</div>`, 'fate-proph')}
+      ${L(9, `<p class="hint">이 운명의 판은 「운명」 순위표에 오릅니다. 그곳에선 점수가 아니라 <b>평행우주를 몇 % 이겼는지</b>로 순위를 매깁니다 — 나쁜 운명을 뒤집을수록 높이 오릅니다.</p>
+        <div class="fate-acts"><button class="btn primary" data-ui="fatego">${ic('pen', 'sm')}이 운명으로 창업하기</button><button class="btn" data-ui="fate">${ic('dice', 'sm')}다시 뽑기</button><button class="btn ghost" data-ui="title">직접 고르기</button></div>`)}
+    </div>
+    <div class="foot-note">파운더 · 이지민 제작 · 모든 회사와 인물은 가상입니다</div>
+  </div>`;
+  window.scrollTo(0, 0); Sound.play('page');
+  fateCountUp();
+  ui.fateTimers = [700, 1600, 2400].map((t, i) => setTimeout(() => { if ($('.fate-screen')) Sound.play(['tick', 'tick', 'notice'][i]); }, t));
+}
+function prophHtml(P){ return `<div class="kicker">창간호 예언</div><p>「${esc(P.t)}」</p><small>${esc(P.s)} <b>평행우주 ${P.p}%</b></small>`; }
+/* 숫자가 0에서 올라간다 (줄이 나타나는 때에 맞춰) */
+function fateCountUp(){
+  for (const el of $$('[data-count]')){
+    const to = +el.dataset.count, fl = el.closest('.fl'), delay = fl ? (+fl.style.getPropertyValue('--d') || 0) * 380 + 250 : 0;
+    setTimeout(() => {
+      const t0 = performance.now(), dur = 800;
+      const step = t => { const k = Math.min(1, (t - t0) / dur), v = Math.round(to * (1 - Math.pow(1 - k, 3))); el.textContent = num(v); if (k < 1 && el.isConnected) requestAnimationFrame(step); };
+      requestAnimationFrame(step);
+    }, delay);
+  }
+}
+function startFate(){
+  const p = ui.fateParams; if (!p) return;
+  (ui.fateTimers || []).forEach(clearTimeout);
+  beginGame(Object.assign({}, p), null);
+}
 function showTitle(){
-  stopAuto(); C = null; ui.ended = false; ui.chron = null; closeModal(true); clearShareUrl();
+  stopAuto(); C = null; { const tb = $('.toasts'); if (tb) tb.innerHTML = ''; } ui.ended = false; ui.chron = null; closeModal(true); clearShareUrl();
   document.title = '파운더 — 창업 시뮬레이션';
   const meta = Save.meta(), recs = Save.records(), unl = Save.unlocks(), daily = dailySpec(KST()), ach = Chron.achGot(), lastRec = !!Save.ls.get('founder.last.v1');
   if (!form.name) form.name = NAME_IDEAS[Math.floor(Math.random() * NAME_IDEAS.length)];
@@ -519,6 +634,16 @@ function showTitle(){
     <div class="mast-band"></div>
     <h1 class="logo">파운더<span>.</span></h1>
     <p class="tagline">회사 하나를 세우고, 지키고, 떠나보내기까지 — 10년의 기록</p>
+    <section class="fate-band">
+      <div class="fb-l"><div class="kicker">운명 모드</div><h2>운명에 맡기기</h2>
+        <p>업종 · 창업자 이력 · 공동창업자 · 세상을 운명이 정합니다. 같은 운명에서 출발한 <b>평행우주의 당신 ${num(Universe.N)}명</b>과 10년을 겨루고,
+        「운명」 순위표에서는 점수가 아니라 <b>평행우주를 몇 % 이겼는지</b>로 순위가 매겨집니다.</p></div>
+      <div class="fb-r">
+        <div class="seg">${Object.values(DIFFS).map(d => `<button class="${form.diff === d.key ? 'on' : ''}" data-ui="form:diff:${d.key}">${esc(d.name)}</button>`).join('')}</div>
+        <button class="btn primary" data-ui="fate">${ic('dice', 'sm')}운명 뽑기</button>
+        <span class="hint">대표자 · 회사 이름은 아래 신고서 01번을 씁니다.</span>
+      </div>
+    </section>
     <div class="title-grid">
       <div class="form">
         <h2>창업 신고서</h2>
@@ -546,7 +671,7 @@ function showTitle(){
         <h3>내 기록</h3>
         <div class="rank-list">${recs.length ? recs.slice(0, 10).map((r, i) => `<div class="r"><span class="n">${i + 1}</span><span>${esc(r.name)} <small class="dim">${IND[r.ind] ? IND[r.ind].short : ''} · ${OVER_TXT[r.kind] ? OVER_TXT[r.kind][0] : ''} ${r.month}개월</small></span><span class="s">${num(r.score)}</span></div>`).join('') : '<p class="hint">아직 끝까지 간 회사가 없습니다.</p>'}</div>
         <h3 style="margin-top:22px">온라인 랭킹</h3>
-        <div class="board-tabs">${[['all', '전체'], ['daily:' + Online.today(), '오늘의 챌린지'], ['week:' + Online.week(), '이번 주']].map(([b, n]) => `<button class="btn sm" data-ui="tboard" data-b="${b}">${n}</button>`).join('')}</div>
+        <div class="board-tabs">${[['all', '전체'], ['fate', '운명'], ['daily:' + Online.today(), '오늘의 챌린지'], ['week:' + Online.week(), '이번 주']].map(([b, n]) => `<button class="btn sm" data-ui="tboard" data-b="${b}">${n}</button>`).join('')}</div>
         <div class="rank-list" id="title-board"></div>
         <button class="btn sm ghost" style="margin-top:6px" data-ui="board" data-b="all">${ic('rank', 'sm')}순위표 전체 보기</button>
         <p class="hint">게임이 끝나면 연대기 화면에서 올릴 수 있습니다. 서버가 모든 결정을 다시 재생해 확인한 점수만 오르고, 파산(0점) 기록은 오르지 않습니다.</p>
@@ -581,6 +706,7 @@ function beginGame(params, ch){
   closeModal(true);
   C = newGame(params); Save.start(params, ch); Save.flush(C);
   ui.feed = []; ui.miles = []; ui.mile = null; ui.tab = 'overview'; ui.ended = false; ui.feedAll = false; ui.chron = null;
+  Universe.start(params); ui.urank = {}; ui.utier = 0; ui.pstate = null;
   gameShell(); feedMonth(1);
   feedAdd('pen', `<b>${esc(C.name)}</b> 법인 설립. 자본금 ${won(C.cash)}.`, '', true);
   if (C.cofounder) feedAdd('users', `${esc(C.cofounder.name)}이(가) 공동창업자로 합류했다.`, 'good');
@@ -593,6 +719,7 @@ function continueGame(){
   if (!r.ok){ toast(`저장 기록을 재생하지 못했습니다 (${r.err}). 버전이 바뀌었을 수 있습니다.`, 'bad'); return; }
   C = r.c; Save.adopt(s.params, s.acts, s.ch);
   ui.feed = []; ui.miles = []; ui.mile = null; ui.tab = 'overview'; ui.ended = false; ui.feedAll = false;
+  Universe.start(s.params); ui.urank = {}; ui.utier = 0; ui.pstate = null;
   gameShell();
   feedMonth(C.month);
   for (const st of C.story.slice(-6)) feedAdd('dot', esc(storyLine(C, st)), st.tone);
@@ -641,6 +768,8 @@ document.addEventListener('click', e => {
     case 'form': readForm(); form[v] = w; if (v === 'seedMode' && w === 'daily') form.ind = dailySpec(KST()).ind; Sound.play('click'); showTitle(); break;
     case 'feedall': ui.feedAll = true; renderFeed(); break;
     case 'start': startGame(); break;
+    case 'fate': drawFate(); break;
+    case 'fatego': startFate(); break;
     case 'continue': continueGame(); break;
     case 'discard': if (confirm('저장된 회사를 지울까요?')){ Save.clear(); showTitle(); } break;
   }

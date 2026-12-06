@@ -18,7 +18,7 @@ class Company {
   constructor(o){
     const D = DIFFS[o.diff], B = BACKGROUNDS[o.bg], CF = COFOUNDERS[o.cof], I = IND[o.ind];
     this.v = GAME_VERSION; this.seed = o.seed; this.ind = o.ind; this.diff = o.diff; this.bg = o.bg; this.cof = o.cof;
-    this.daily = o.daily || ''; this.name = o.name; this.founderName = o.founder;
+    this.daily = o.daily || ''; this.fate = o.fate || 0; this.name = o.name; this.founderName = o.founder;
     Company.hidden(this);
     this.month = 1;
     this.cash = Math.round(START_CASH * D.cash * B.cash); this.personal = 0;

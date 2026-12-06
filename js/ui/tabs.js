@@ -92,11 +92,54 @@ function alerts(c){
   return out;
 }
 
+/* ---------- 평행우주 · 창간호 예언 ---------- */
+function prophStrip(c){
+  const P = prophecy(c); if (!P) return '';
+  const st = prophecyState(c, P);
+  const s = st === 'broken' ? (P.k === 'star' ? '기대가 무너졌다' : '예언을 깼다') : st === 'kept' ? '예언대로 됐다'
+    : P.k === 'doom' ? `3년까지 ${P.until - c.month}개월` : P.k === 'nobig' ? '아직 엑싯 전' : '기대 속에';
+  return `<div class="proph ${st} ${P.k}"><span class="k">${ic('star', 'sm')}창간호 예언</span><b>「${esc(P.t)}」</b><span class="p num">평행우주 ${P.p}%</span><span class="st">${s}</span></div>`;
+}
+/* 생존 곡선: 파산하지 않은 평행우주 (검정 선) · 상장·매각한 곳 (금색) · 지금 달 (빨강) */
+function survivalSvg(S, M){
+  const W = 320, H = 104, pl = 4, pr = 6, pt = 8, pb = 17, N = S.B, MM = MAX_MONTHS;
+  const X = m => pl + (m - 1) / (MM - 1) * (W - pl - pr), Y = v => pt + (1 - v / N) * (H - pt - pb);
+  let a = '', e = '';
+  for (let m = 1; m <= MM; m++){ a += (m > 1 ? 'L' : 'M') + X(m).toFixed(1) + ' ' + Y(S.alive[m]).toFixed(1); e += (m > 1 ? 'L' : 'M') + X(m).toFixed(1) + ' ' + Y(S.exited[m]).toFixed(1); }
+  const base = `L${X(MM).toFixed(1)} ${Y(0).toFixed(1)}L${X(1).toFixed(1)} ${Y(0).toFixed(1)}Z`, m = clamp(M, 1, MM);
+  let ticks = '';
+  for (let y = 1; y <= 10; y++){ const x = X(y * 12).toFixed(1); ticks += `<line x1="${x}" x2="${x}" y1="${Y(0)}" y2="${Y(0) + 3}" stroke="#857c6b"/>`; if (y === 1 || y === 5 || y === 10) ticks += `<text x="${x}" y="${H - 3}" text-anchor="${y === 10 ? 'end' : 'middle'}">${y}년</text>`; }
+  return `<svg class="surv" viewBox="0 0 ${W} ${H}" role="img" aria-label="평행우주 생존 곡선">
+    <path d="${a}${base}" fill="#13805a" fill-opacity=".13"/><path d="${e}${base}" fill="#c4870a" fill-opacity=".38"/>
+    <path d="${a}" fill="none" stroke="#1a1814" stroke-width="1.6" stroke-linejoin="round"/>
+    <line x1="${pl}" x2="${W - pr}" y1="${Y(0)}" y2="${Y(0)}" stroke="#1a1814"/>${ticks}
+    <line x1="${X(m).toFixed(1)}" x2="${X(m).toFixed(1)}" y1="${pt}" y2="${Y(0)}" stroke="#cf3420" stroke-width="1.2" stroke-dasharray="3 2"/>
+    <circle cx="${X(m).toFixed(1)}" cy="${Y(S.alive[m]).toFixed(1)}" r="3.6" fill="#cf3420" stroke="#fffcf4" stroke-width="1.4"/></svg>`;
+}
+const topTxt = (r, N) => { const t = r / N * 100; return (t < 10 ? t.toFixed(1) : Math.round(t)) + '%'; };
+function universeSec(c, ui){
+  const N = Universe.N;
+  if (Universe.running(c)) return sec('평행우주', `<div class="uni-wait"><span>같은 세상에서 출발한 평행우주 ${num(N)}개를 여는 중</span><div class="bar"><i style="width:${(Universe.progress() * 100).toFixed(1)}%"></i></div></div>`, '같은 세상 · 같은 조건 · 다른 선택');
+  if (!Universe.ready(c)) return '';
+  const S = Universe.sum(c), M = clamp(c.month, 1, MAX_MONTHS), r = Universe.rank(c, M, scoreNow(c)), pr = M > 2 && ui.urank && ui.urank[M - 1];
+  const alive = S.alive[M], ex = S.exited[M];
+  const delta = pr && pr !== r ? `<span class="${r < pr ? 'up' : 'dn'}">${r < pr ? '▲' : '▼'}${num(Math.abs(pr - r))}</span>` : '';
+  const news = universeNews(c, M - 1);
+  const rankHtml = M <= 1 && !c.over ? `<div class="label">${num(N)}개의 당신</div><div class="v"><span>모두 같은 출발선</span></div><div class="hint">다음 달부터 선택이 갈립니다</div>`
+    : `<div class="label">${num(N)}개의 당신 중</div><div class="v"><b class="num">${num(r)}</b><span>번째</span>${delta}</div><div class="hint">상위 ${topTxt(r, N)} · 지금 평가 점수로</div>`;
+  return sec('평행우주', `<div class="uni">
+      <div class="uni-rank">${rankHtml}</div>
+      <div class="uni-chart">${survivalSvg(S, M)}</div>
+      <div class="uni-cnt"><div><b class="num">${num(alive - ex)}</b><small>버티는 중</small></div><div class="gold"><b class="num">${num(ex)}</b><small>상장·매각</small></div><div class="bad"><b class="num">${num(N - alive)}</b><small>파산</small></div></div>
+    </div>${news.length ? `<div class="uni-news">${news.map(([t, x]) => `<div class="${t}">${ic(t === 'good' ? 'trophy' : 'chartdown', 'sm')}<span>${esc(x)}</span></div>`).join('')}</div>` : ''}`, '같은 세상 · 같은 조건 · 다른 선택');
+}
+
 /* ---------- 개요 ---------- */
 function tabOverview(c, ui){
   const L = c.last, h = c.history, e = c.effects(), hd = headline(c, ui);
   const prev = h.length >= 2 ? h[h.length - 2] : null, rw = rwEff(c), room = loanRoom(c);
   let s = `<div class="kicker">${hd.k}</div><h2 class="headline">${esc(hd.t)}</h2><p class="lede">${esc(hd.s)}</p>`;
+  s += prophStrip(c);
   const al = alerts(c);
   if (al.length) s += `<div class="alerts">${al.map(([t, i, x]) => `<div class="alert ${t}">${ic(i, 'sm')}<span>${x}</span></div>`).join('')}</div>`;
   s += `<div class="stats">
@@ -105,6 +148,7 @@ function tabOverview(c, ui){
     ${stat('월 순이익', L ? won(L.net) : '—', L ? `EBITDA ${won(L.ebitda)}` : '', L ? toneOf(L.net) : '')}
     ${stat('런웨이', rwTxt(rw), `현금 ${won(c.cash + c.treasuryTotal())}${room > 0 ? ` · 대출 여유 ${won(room)}` : ''}`, rw < 6 ? 'bad' : '')}
   </div>`;
+  s += universeSec(c, ui);
   const ms = h.map(x => x.month);
   s += `<div class="grid2" style="margin-bottom:18px">${chartCard('월 매출', won(c.mrr), COL.blue, lineChart([{v:h.map(x => x.mrr), color:COL.blue, w:2.2, fill:true}], {months:ms, w:420, h:170}))}${chartCard('현금', won(c.cash), COL.gold, lineChart([{v:h.map(x => x.cash), color:COL.gold, w:2.2, fill:true}], {months:ms, w:420, h:170}))}</div>`;
   const next = MILESTONES.find(m => !c.milestones[m.id]);

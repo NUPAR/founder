@@ -84,3 +84,11 @@ function dailySpec(dateStr){
   const inds = ['saas', 'app', 'commerce', 'fintech', 'game', 'health'];
   return {seed, ind:inds[h() % inds.length], date:dateStr};
 }
+/* 운명 — 번호 하나(1..FATE_N)가 세상(시드)과 출발 조건(업종 · 이력 · 공동창업자)을 정한다.
+   번호마다 평행우주 1,000개의 결과를 미리 계산해 둔 표(fates.js)가 있어 서버도 같은 기준으로 순위를 매긴다. */
+const FATE_N = 200;
+function fateSpec(n){
+  const h = xmur3('founder-fate|' + n), seed = seedFromHash(h);
+  const inds = ['saas', 'app', 'commerce', 'fintech', 'game', 'health'], bgs = ['dev', 'sales', 'consult', 'student'], cofs = ['none', 'tech', 'sales', 'design'];
+  return {n, seed, ind:inds[h() % inds.length], bg:bgs[h() % bgs.length], cof:cofs[h() % cofs.length]};
+}

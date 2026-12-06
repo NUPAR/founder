@@ -122,6 +122,27 @@ function scoreNow(c){
   return Math.round(w / 1e8 * speedMult(c.month) * DIFFS[c.diff].score * (BACKGROUNDS[c.bg].score || 1));
 }
 
+/* ---------- 운명: 미리 계산한 평행우주 표 (fates.js) ---------- */
+function fateRow(n, diff){
+  if (typeof FATES === 'undefined' || !FATES || FATES.gv !== GAME_VERSION || !isInt(n, 1, FATES.n)) return null;
+  const r = FATES.d[diff] && FATES.d[diff][n - 1]; if (!r) return null;
+  return {B:FATES.bots, z:r[0], b36:r[1], ex:r[2], ipo:r[3], med:r[4], sp:r[5], q:r.slice(6)};
+}
+/* 평행우주의 몇 %를 이겼나 (0~100, 소수 첫째 자리). 파산 아닌 판의 분위 사이는 직선으로 잇는다 */
+function fatePct(n, diff, score){
+  const R = fateRow(n, diff); if (!R || !(score > 0)) return 0;
+  const q = R.q, nz = R.B - R.z, last = q.length - 1;
+  let within;
+  if (!nz || score > q[last]) within = 100;
+  else if (score <= q[0]) within = 0;
+  else {
+    let k = 0; while (k < last - 1 && score > q[k + 1]) k++;
+    const lo = q[k], hi = q[k + 1];
+    within = (k + (hi > lo ? (score - lo) / (hi - lo) : 1)) / last * 100;
+  }
+  return Math.round((R.z + nz * within / 100) / R.B * 1000) / 10;
+}
+
 /* ---------- 행동 ---------- */
 const ACTIONS = {
   end:c => endMonth(c),

@@ -80,6 +80,20 @@ async function main(){
     const sh = await call('GET', '/share?id=' + zero.id), allb = await call('GET', '/top?board=all&limit=100');
     console.log('0점 기록 → 공유', sh.status, sh.j.ranked === false ? '(순위 밖)' : sh.j.ranked, '· 전체 순위표에', allb.j.rows.some(r => r.id === zero.id) ? '있음 (잘못)' : '없음');
   }
+  // 운명 모드: 번호가 정한 조건으로 두 판 → 「운명」 순위표 (평행우주를 몇 % 이겼나)
+  if (K.fateRow(1, 'normal')){
+    for (const [n, bs] of [[7, 11], [12, 12]]){
+      const f = K.fateSpec(n), fp = {seed:f.seed, ind:f.ind, diff:'normal', bg:f.bg, cof:f.cof, name:'운명랩스' + n, founder:'최운명', daily:'', fate:n};
+      const fb = playBot(K, fp, {botSeed:bs}), fg = K.replay(fp, fb.acts).c;
+      const fs2 = await runAll({gv:K.GAME_VERSION, params:fp, acts:fb.acts, score:fg.over.score});
+      console.log(`운명 ${fateLabel(n)} ${fp.ind} ${fg.over.kind} ${fg.over.score}점 →`, fs2.status, '평행우주', fs2.fpct + '% 이김 (로컬 ' + K.fatePct(n, 'normal', fg.over.score) + '%)', '운명 순위', fs2.rank && fs2.rank.fate);
+    }
+    const f9 = K.fateSpec(9);
+    const wrongF = await call('POST', '/submit', {gv:K.GAME_VERSION, params:{seed:f9.seed, ind:f9.ind === 'saas' ? 'app' : 'saas', diff:'normal', bg:f9.bg, cof:f9.cof, name:'가짜운명', founder:'누군가', daily:'', fate:9}, acts:[['end']], score:0});
+    console.log('조건이 다른 운명 →', wrongF.status, wrongF.j.error);
+    const fbd = await call('GET', '/top?board=fate');
+    console.log('운명 순위표', fbd.j.total + '건', fbd.j.rows.map(r => `${r.name} 상위 ${Math.round((100 - r.fpct) * 10) / 10}% (${r.score}점)`).join(' · '));
+  } else console.log('운명 표 없음 — 운명 점검 건너뜀');
   // 조작 시도: 점수만 부풀린 제출, 행동 한 개를 바꾼 제출
   const params = {seed:'ZZZZ2', ind:'saas', diff:'normal', bg:'dev', cof:'none', name:'조작', founder:'누군가', daily:''};
   const {acts} = playBot(K, params, {botSeed:99});
@@ -102,5 +116,6 @@ async function main(){
   times.sort((a, b) => a - b);
   console.log(`검증 성공 ${ok}/${N} · 검증 요청 ${times.length}번 · 걸린 시간 중앙값 ${times[times.length >> 1].toFixed(1)}ms · 최대 ${times[times.length - 1].toFixed(1)}ms`);
 }
+const fateLabel = n => '#' + String(n).padStart(3, '0');
 function execSync(){ require('child_process').execFileSync(process.execPath, [path.join(__dirname, 'deploy.js'), 'build'], {env:Object.assign({}, process.env, {ELECTRON_RUN_AS_NODE:'1'})}); }
 main().catch(e => { console.error(e); process.exit(1); });

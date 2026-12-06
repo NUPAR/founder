@@ -607,3 +607,119 @@ table.t td.num{white-space:nowrap}
   .chron-acts{grid-template-columns:1fr}
 }
 .chap p span.good:not(.big),.chap p span.bad:not(.big){color:inherit}
+
+/* ---------- 운명 모드 · 평행우주 ---------- */
+.fate-band{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:18px;align-items:center;margin:14px 0 18px;padding:16px 18px;
+  background:var(--ink);color:#fff;border-top:6px solid var(--gold)}
+.fate-band .kicker{color:var(--gold)}
+.fate-band h2{font:900 26px/1.2 var(--serif);margin:6px 0 6px;letter-spacing:-.02em}
+.fate-band p{margin:0;font-size:13.5px;line-height:1.6;color:#e9e2d0;word-break:keep-all}
+.fate-band p b{color:#fff}
+.fate-band .fb-r{display:grid;gap:8px;justify-items:stretch;min-width:240px}
+.fate-band .seg{background:transparent;border-color:#fff}
+.fate-band .seg button{color:#fff;background:transparent;flex:1}
+.fate-band .seg button+button{border-left-color:#fff}
+.fate-band .seg button.on{background:#fff;color:var(--ink)}
+.fate-band .btn.primary{min-height:50px;font-size:16px;background:var(--gold);border-color:var(--gold)}
+.fate-band .hint{color:#b9ae97;font-size:11.5px}
+.fate-band .seg{display:flex}
+
+.fate-screen{padding:14px 20px 40px}
+.fate-ex{font:900 13px var(--sans);background:var(--red);color:#fff;padding:2px 10px;border-radius:2px;letter-spacing:.2em}
+.fate-paper{max-width:860px;margin:26px auto 0}
+.fl{opacity:0;transform:translateY(10px);animation:flIn .55s cubic-bezier(.2,.7,.2,1) forwards;animation-delay:calc(var(--d) * .38s)}
+@keyframes flIn{to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){ .fl{animation:none;opacity:1;transform:none} }
+.fate-h{font:900 44px/1.28 var(--serif);letter-spacing:-.025em;margin:12px 0 14px;word-break:keep-all}
+.fate-h .fl{display:block}
+.fate-h u{text-decoration:none;border-bottom:4px solid var(--red)}
+.fate-h em{font-style:normal;color:var(--tc);white-space:nowrap}
+.fate-h em .ic{width:.8em;height:.8em;vertical-align:-.05em;margin-right:.12em}
+.fate-cof{font:500 16.5px/1.6 var(--serif);color:var(--ink2);margin:0 0 20px;word-break:keep-all}
+.fate-cof .dim{font:400 13px var(--sans);display:block;margin-top:2px}
+.fate-grid{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:12px;margin-bottom:12px}
+.fate-fc,.fate-odds,.fate-start{background:var(--card);border:1.5px solid var(--ink);padding:12px 14px}
+.fate-fc{border-top:5px solid var(--blue)}
+.fate-fc ul{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:5px}
+.fate-fc li{font-weight:700;font-size:14px;padding-left:14px;position:relative}
+.fate-fc li::before{content:'';position:absolute;left:0;top:.55em;width:7px;height:7px;background:var(--mute);border-radius:50%}
+.fate-fc li.good::before{background:var(--green)} .fate-fc li.bad::before{background:var(--red)}
+.fate-odds{border-top:5px solid var(--red)}
+.fate-odds .odds{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}
+.fate-odds .odds>div{border-left:3px solid var(--ink);padding:2px 0 2px 10px}
+.fate-odds .odds>div.bad{border-left-color:var(--red)} .fate-odds .odds>div.good{border-left-color:var(--gold)}
+.fate-odds .odds b{font:600 34px/1 var(--mono);letter-spacing:-.04em}
+.fate-odds .odds .bad b{color:var(--red)} .fate-odds .odds .good b{color:var(--gold)}
+.fate-odds .odds i{font-style:normal;font-weight:700;margin-left:2px}
+.fate-odds .odds small{display:block;font-size:12px;color:var(--ink2);margin-top:4px}
+.fate-odds .odds.wait{display:block;padding:14px 0;color:var(--mute)}
+.fate-start{border-top:5px solid var(--gold);margin-bottom:12px}
+.fate-start .big{font:800 22px var(--serif);margin:4px 0 10px}
+.fate-start .big b{color:var(--red)}
+.fate-start .track{position:relative;height:10px;background:linear-gradient(90deg, var(--green) 0 33.3%, var(--gold) 33.3% 66.6%, var(--red) 66.6% 100%);border-radius:2px;margin-bottom:18px}
+.fate-start .track i{position:absolute;top:-6px;width:4px;height:22px;background:var(--ink);transform:translateX(-50%);border-radius:2px;box-shadow:0 0 0 2px var(--paper)}
+.fate-start .track span{position:absolute;top:14px;font-size:11px;color:var(--mute)} .fate-start .track span:last-of-type{right:0}
+.fate-proph{border:3px double var(--ink);padding:14px 18px;background:var(--card);margin-bottom:14px;text-align:center}
+.fate-proph p{font:900 28px/1.3 var(--serif);margin:6px 0;letter-spacing:-.02em;word-break:keep-all}
+.fate-proph small{font-size:13px;color:var(--ink2);word-break:keep-all}
+.fate-proph small b{color:var(--red)}
+.fate-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.fate-acts .btn.primary{min-width:240px;min-height:52px;font-size:16px}
+
+.fate-tag{color:var(--gold);font-weight:800;white-space:nowrap} .fate-tag .ic{vertical-align:-2px}
+.proph{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 12px;padding:8px 12px;border:1.5px solid var(--ink);background:var(--card);font-size:13.5px}
+.proph .k{font:800 11.5px var(--sans);color:var(--gold);letter-spacing:.08em;display:flex;align-items:center;gap:4px}
+.proph b{font:800 15px var(--serif)}
+.proph .p{color:var(--mute);font-size:12px}
+.proph .st{margin-left:auto;font-weight:800;font-size:12.5px;padding:2px 8px;border-radius:2px;background:var(--paper3)}
+.proph.broken .st{background:var(--green);color:#fff} .proph.broken.star .st{background:var(--red)}
+.proph.kept .st{background:var(--ink);color:#fff} .proph.kept.star .st{background:var(--gold)}
+.proph.doom.pending .st{background:color-mix(in srgb, var(--red) 14%, #fff);color:var(--red)}
+
+.uni{display:grid;grid-template-columns:170px minmax(0,1fr) 150px;gap:14px;align-items:center;background:var(--card);border:1px solid var(--hair);border-top:3px solid var(--ink);padding:10px 12px}
+.uni-rank .v{display:flex;align-items:baseline;gap:4px;margin:2px 0}
+.uni-rank .v b{font:600 36px/1 var(--mono);letter-spacing:-.04em;color:var(--red)}
+.uni-rank .v span{font-weight:700}
+.uni-rank .v .up,.uni-rank .v .dn{font:600 13px var(--mono);margin-left:4px}
+.up{color:var(--up)} .dn{color:var(--dn)}
+.uni-rank .hint{font-size:12px}
+.surv{width:100%;height:auto;display:block}
+.surv text{font:10px var(--mono);fill:var(--mute)}
+.uni-cnt{display:grid;gap:6px}
+.uni-cnt>div{display:flex;align-items:baseline;gap:6px;border-left:3px solid var(--ink);padding-left:8px}
+.uni-cnt>div.gold{border-left-color:var(--gold)} .uni-cnt>div.bad{border-left-color:var(--red)}
+.uni-cnt b{font:600 18px var(--mono)} .uni-cnt small{font-size:12px;color:var(--ink2)}
+.uni-news{display:grid;gap:4px;margin-top:8px}
+.uni-news>div{display:flex;gap:7px;align-items:flex-start;font-size:13px;padding:5px 10px;background:var(--paper2);border-left:3px solid var(--mute)}
+.uni-news>div.bad{border-left-color:var(--red)} .uni-news>div.good{border-left-color:var(--gold)}
+.uni-news .ic{flex:none;margin-top:2px}
+.uni-wait{background:var(--card);border:1px solid var(--hair);padding:10px 12px;font-size:13px;color:var(--ink2);display:grid;gap:8px}
+
+.fate-box{margin:14px 0;padding:12px 14px;background:var(--card);border:1.5px solid var(--ink);border-top:5px solid var(--gold)}
+.fate-box .k{font-size:12px;color:var(--ink2);font-weight:700}
+.fate-box .v{font:800 20px var(--serif);margin:4px 0 2px}
+.fate-box .v b{font:600 34px/1 var(--mono);color:var(--red);letter-spacing:-.04em}
+.fate-box .v small{font:600 13px var(--sans);color:var(--ink2);margin-left:4px}
+.fate-box .stackbar{margin-top:10px}
+.fate-box .pv{margin-top:10px;font-size:13px;padding:7px 9px;background:var(--paper2)}
+.fate-box .pv span{font-weight:800;color:var(--gold);font-size:11.5px;letter-spacing:.06em;margin-right:4px}
+.fate-box .pv.broken b{color:var(--green)} .fate-box .pv.kept b{color:var(--ink)}
+.fate-box .hint{font-size:12px;margin-top:6px}
+.chron-proph{border-left:4px solid var(--gold);padding:6px 0 6px 14px;font-style:normal;color:var(--ink2)}
+.chron-proph .k{display:block;font:800 11.5px var(--sans);color:var(--gold);letter-spacing:.08em;margin-bottom:2px}
+
+@media (max-width:860px){
+  .fate-band{grid-template-columns:1fr}
+  .fate-band .fb-r{min-width:0}
+  .fate-h{font-size:34px}
+  .fate-grid{grid-template-columns:1fr}
+  .uni{grid-template-columns:1fr 1fr}
+  .uni-chart{grid-column:1 / -1;grid-row:1}
+}
+@media (max-width:600px){
+  .fate-h{font-size:28px}
+  .fate-proph p{font-size:22px}
+  .fate-odds .odds b{font-size:28px}
+  .fate-acts .btn{width:100%}
+  .proph .st{margin-left:0}
+}

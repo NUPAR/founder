@@ -8,7 +8,7 @@
    GET  /run?id=                            → 진행 상태
    GET  /share?id=                          → 공유된 판의 결정 기록 (친구 기기에서 연대기를 다시 펼친다)
    GET  /s/:id                              → 메신저 미리보기용 페이지 → 게임으로 넘긴다
-   GET  /top?board=all|ind:saas|daily:YYYY-MM-DD|week:YYYY-Www|ch:id&limit=50
+   GET  /top?board=all|fate|ind:saas|daily:YYYY-MM-DD|week:YYYY-Www|ch:id&limit=50  (fate = 운명 판을 평행우주 대비 % 로)
    0점(파산) 기록도 검증은 하지만 순위표(ranked = 0)에는 오르지 않고 공유·도전장에만 쓰입니다.
    ===================================================================== */
 /*__CORE__*/
@@ -50,7 +50,7 @@ const dayDiff = (a, b) => Math.round((Date.parse(a + 'T00:00:00Z') - Date.parse(
 const NAME_OK = /^[0-9A-Za-z가-힣ㄱ-ㅎㅏ-ㅣ .·&\-_'!?]+$/;
 function checkParams(p){
   if (!p || typeof p !== 'object' || Array.isArray(p)) return '잘못된 설정';
-  const keys = ['seed', 'ind', 'diff', 'bg', 'cof', 'name', 'founder', 'daily'];
+  const keys = ['seed', 'ind', 'diff', 'bg', 'cof', 'name', 'founder', 'daily', 'fate'];
   for (const k of Object.keys(p)) if (!keys.includes(k)) return '알 수 없는 설정 ' + k;
   if (typeof p.seed !== 'string' || p.seed.length !== 5 || [...p.seed].some(ch => !SEED_CHARS.includes(ch))) return '시드 형식';
   if (!IND[p.ind] || !DIFFS[p.diff] || !BACKGROUNDS[p.bg] || !COFOUNDERS[p.cof]) return '설정 값';
@@ -64,6 +64,13 @@ function checkParams(p){
     if (sp.seed !== p.seed || sp.ind !== p.ind) return '챌린지 시드';
     const dd = dayDiff(kstDate(), p.daily);
     if (dd < -1 || dd > 7) return '챌린지 기간이 지났습니다';
+  }
+  // 운명 모드: 번호가 정한 시드 · 업종 · 이력 · 공동창업자와 같아야 한다
+  if (p.fate !== undefined && p.fate !== 0){
+    if (!Number.isInteger(p.fate) || p.fate < 1 || p.fate > FATE_N) return '운명 번호';
+    if (p.daily) return '운명과 챌린지는 함께할 수 없습니다';
+    const f = fateSpec(p.fate);
+    if (f.seed !== p.seed || f.ind !== p.ind || f.bg !== p.bg || f.cof !== p.cof) return '운명과 조건이 다릅니다';
   }
   return '';
 }
@@ -80,6 +87,7 @@ async function submit(req, env){
   for (const a of acts){ if (!Array.isArray(a) || typeof a[0] !== 'string' || a.length > 4) return bad('결정 기록 형식'); if (a[0] === 'end') ends++; }
   if (ends > MAX_MONTHS) return bad('결정 기록이 너무 깁니다');
   const params = {seed:b.params.seed, ind:b.params.ind, diff:b.params.diff, bg:b.params.bg, cof:b.params.cof, name:b.params.name.trim(), founder:b.params.founder.trim(), daily:b.params.daily || ''};
+  if (b.params.fate) params.fate = b.params.fate;
   // 도전장: 같은 시드·업종·난이도·이력·공동창업자여야 하고, 도전장끼리는 처음 판(뿌리) 하나로 묶는다
   let ch = '';
   if (b.ch != null && b.ch !== ''){
@@ -87,7 +95,7 @@ async function submit(req, env){
     if (!host || host.status !== 'verified') return bad('도전장을 찾을 수 없습니다', 404);
     if (host.gv !== GAME_VERSION) return bad('게임 버전이 바뀌어 이 도전장은 닫혔습니다', 409);
     const hp = JSON.parse(host.params);
-    if (['seed', 'ind', 'diff', 'bg', 'cof'].some(k => hp[k] !== params[k])) return bad('도전장과 조건(시드·업종·난이도·이력·공동창업자)이 다릅니다');
+    if (['seed', 'ind', 'diff', 'bg', 'cof'].some(k => hp[k] !== params[k]) || (hp.fate || 0) !== (params.fate || 0)) return bad('도전장과 조건(시드·업종·난이도·이력·공동창업자·운명)이 다릅니다');
     ch = host.ch || host.id;
   }
   const body = JSON.stringify(ch ? {params, acts, ch} : {params, acts}), hash = await sha256(body);
@@ -127,9 +135,11 @@ async function verify(req, env){
   const o = c.over;
   if (run.claimed != null && run.claimed !== o.score) return reject(env, run, `점수가 다릅니다 (보낸 점수 ${run.claimed}, 서버 ${o.score})`);
   const day = kstDate(run.created), ranked = o.score > 0 ? 1 : 0;
+  // 운명 판: 미리 계산한 평행우주 표로 몇 %를 이겼는지 (표가 이 게임 버전 것일 때만)
+  const fate = params.fate && fateRow(params.fate, params.diff) ? params.fate : 0, fpct = fate && ranked ? fatePct(fate, params.diff, o.score) : 0;
   await env.DB.batch([
-    env.DB.prepare('INSERT OR IGNORE INTO scores (id, created, score, name, founder, ind, diff, bg, cof, kind, month, seed, daily, week, gv, ch, ranked) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .bind(id, run.created, o.score, params.name, params.founder, params.ind, params.diff, params.bg, params.cof, o.kind, o.month, params.seed, params.daily || '', isoWeek(day), GAME_VERSION, run.ch || '', ranked),
+    env.DB.prepare('INSERT OR IGNORE INTO scores (id, created, score, name, founder, ind, diff, bg, cof, kind, month, seed, daily, week, gv, ch, ranked, fate, fpct) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(id, run.created, o.score, params.name, params.founder, params.ind, params.diff, params.bg, params.cof, o.kind, o.month, params.seed, params.daily || '', isoWeek(day), GAME_VERSION, run.ch || '', ranked, fate, fpct),
     env.DB.prepare("UPDATE runs SET status = 'verified', score = ?, state = NULL, next = ?, steps = steps + 1 WHERE id = ?").bind(o.score, r.next, id),
   ]);
   return J(await runStatus(env, Object.assign({}, run, {status:'verified', score:o.score})));
@@ -149,6 +159,10 @@ async function runStatus(env, run){
       if (s.ranked){
         out.rank.all = await above(''); out.rank.ind = await above('AND ind = ?', s.ind); out.rank.week = await above('AND week = ?', s.week);
         if (s.daily) out.rank.daily = await above('AND daily = ?', s.daily);
+        if (s.fate){
+          out.fate = s.fate; out.fpct = s.fpct;
+          out.rank.fate = (await env.DB.prepare('SELECT COUNT(*) AS n FROM scores WHERE ranked = 1 AND fate > 0 AND (fpct > ? OR (fpct = ? AND score > ?))').bind(s.fpct, s.fpct, s.score).first()).n + 1;
+        }
       }
       // 도전장 안에서의 순위 (같은 점수면 더 오래 버틴 쪽이 위)
       const g = await env.DB.prepare('SELECT COUNT(*) AS n, SUM(CASE WHEN score > ? OR (score = ? AND month > ?) THEN 1 ELSE 0 END) AS a FROM scores WHERE id = ? OR ch = ?')
@@ -164,13 +178,14 @@ async function top(url, env){
   const board = url.searchParams.get('board') || 'all';
   const limit = Math.max(1, Math.min(100, parseInt(url.searchParams.get('limit') || '50', 10) || 50));
   let where = 'WHERE ranked = 1', args = [], order = 'score DESC, created ASC';
-  if (board.startsWith('ind:')){ where += ' AND ind = ?'; args = [board.slice(4)]; if (!IND[args[0]]) return bad('업종'); }
+  if (board === 'fate'){ where += ' AND fate > 0'; order = 'fpct DESC, score DESC, created ASC'; }
+  else if (board.startsWith('ind:')){ where += ' AND ind = ?'; args = [board.slice(4)]; if (!IND[args[0]]) return bad('업종'); }
   else if (board.startsWith('daily:')){ where += ' AND daily = ?'; args = [board.slice(6)]; }
   else if (board.startsWith('week:')){ where += ' AND week = ?'; args = [board.slice(5)]; }
   else if (board.startsWith('ch:')){ const g = board.slice(3); where = 'WHERE (id = ? OR ch = ?)'; args = [g, g]; order = 'score DESC, month DESC, created ASC'; }
   else if (board !== 'all') return bad('순위표 이름');
   const stmt = q => args.length ? env.DB.prepare(q).bind(...args) : env.DB.prepare(q);
-  const rows = await stmt(`SELECT id, created, score, name, founder, ind, diff, kind, month, seed, daily, ch, ranked FROM scores ${where} ORDER BY ${order} LIMIT ${limit}`).all();
+  const rows = await stmt(`SELECT id, created, score, name, founder, ind, diff, kind, month, seed, daily, ch, ranked, fate, fpct FROM scores ${where} ORDER BY ${order} LIMIT ${limit}`).all();
   const total = await stmt(`SELECT COUNT(*) AS n FROM scores ${where}`).first();
   return new Response(JSON.stringify({board, total:total.n, today:kstDate(), week:isoWeek(kstDate()), rows:rows.results}),
     {headers:Object.assign({}, HEADERS, {'cache-control':'public, max-age=20'})});
@@ -193,7 +208,7 @@ async function sharePage(id, url, env){
   let title = '파운더 — 창업 시뮬레이션', desc = '회사 하나를 세우고, 지키고, 떠나보내기까지. 10년짜리 창업 시뮬레이션.';
   if (s){
     const r = s.ranked ? (await env.DB.prepare('SELECT COUNT(*) AS n FROM scores WHERE ranked = 1 AND score > ?').bind(s.score).first()).n + 1 : 0;
-    title = `${s.name} — ${num(s.score)}점${r ? ` · 전체 ${r}위` : ''}`;
+    title = `${s.name} — ${num(s.score)}점${r ? ` · 전체 ${r}위` : ''}${s.fate && s.ranked ? ` · 평행우주 상위 ${Math.round((100 - s.fpct) * 10) / 10}%` : ''}`;
     desc = `${s.founder} 대표 · ${IND[s.ind] ? IND[s.ind].name : ''} · ${KIND_TXT[s.kind] || ''} ${s.month}개월. 같은 회사로 도전해 보세요 — 파운더`;
   }
   const html = `<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>${esc(title)}</title>
@@ -212,7 +227,7 @@ export default {
     const url = new URL(req.url);
     if (req.method === 'OPTIONS') return new Response(null, {status:204, headers:HEADERS});
     try {
-      if (url.pathname === '/' || url.pathname === '/health') return J({ok:true, game:'founder', gv:GAME_VERSION, today:kstDate(), week:isoWeek(kstDate())});
+      if (url.pathname === '/' || url.pathname === '/health') return J({ok:true, game:'founder', gv:GAME_VERSION, fates:!!fateRow(1, 'normal'), today:kstDate(), week:isoWeek(kstDate())});
       if (url.pathname === '/submit' && req.method === 'POST') return await submit(req, env);
       if (url.pathname === '/verify' && req.method === 'POST') return await verify(req, env);
       if (url.pathname === '/run' && req.method === 'GET'){

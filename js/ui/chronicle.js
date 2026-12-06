@@ -246,6 +246,8 @@ const Chron = (() => {
     {id:'daily',    n:'오늘의 챌린지',     d:'오늘의 챌린지를 끝까지 플레이한다',           icon:'dice',   t:c => !!c.daily},
     {id:'s1000',    n:'1,000점',           d:'한 판에서 1,000점을 넘긴다',                  icon:'star',   t:(c, o) => o.score >= 1000},
     {id:'s10000',   n:'10,000점',          d:'한 판에서 10,000점을 넘긴다',                 icon:'rank',   t:(c, o) => o.score >= 10000},
+    {id:'prophecy', n:'예언 깨기',         d:'창간호의 비관적인 예언을 뒤집는다',           icon:'star',   t:c => { const P = prophecy(c); return !!P && P.k !== 'star' && prophecyState(c, P) === 'broken'; }},
+    {id:'defy',     n:'운명을 거스르다',   d:'출발선 하위 절반의 운명에서 평행우주 상위 10% 안에 든다', icon:'dice', t:(c, o) => { const R = c.fate && fateRow(c.fate, c.diff); return !!R && R.sp > 50 && fatePct(c.fate, c.diff, o.score) >= 90; }},
     {id:'all6',     n:'여섯 개의 시장',    d:'여섯 업종 모두에서 엑싯한다',                 icon:'globe',  t:(c, o, recs) => IND_KEYS.every(k => recs.some(r => r.ind === k && (r.kind === 'ipo' || r.kind === 'mna')))},
   ];
   const AKEY = 'founder.ach.v1';
@@ -257,13 +259,33 @@ const Chron = (() => {
     return fresh;
   }
 
+  /* ---------- 평행우주 결과 상자 (평행우주 계산이 끝나면 app 이 다시 그린다) ---------- */
+  function fateBox(c){
+    const o = c.over, F = fateSummary(c);
+    if (!F) return Universe.running(c) ? `<div class="fate-box" id="fate-box"><div class="k">평행우주</div><div class="hint">같은 세상의 평행우주 ${num(Universe.N)}개를 계산하는 중…</div></div>` : '<div id="fate-box"></div>';
+    const S = F.S, N = S.B, P = v => Math.round(v / N * 100);
+    const big = o.kind === 'bankrupt' ? `<div class="v bad">파산 <small>— 평행우주 ${num(S.z)}곳과 같은 결말</small></div>`
+      : F.rank ? `<div class="v"><b class="num">${num(F.rank)}</b>번째 <small>상위 ${F.top}</small></div>` : `<div class="v">상위 <b class="num">${F.top}</b></div>`;
+    const v = prophVerdict(F.P, F.st);
+    return `<div class="fate-box" id="fate-box">
+      <div class="k">${c.fate ? `운명 #${String(c.fate).padStart(3, '0')} · ` : ''}평행우주 ${num(N)}개의 당신 중</div>${big}
+      ${F.beat != null && o.kind !== 'bankrupt' ? `<div class="hint">평행우주의 ${F.beat}%보다 잘했다</div>` : ''}
+      ${stackBar([{v:S.z, c:'#cf3420', t:'파산'}, {v:N - S.z - S.ex, c:'#b9ae97', t:'버팀 · 해임'}, {v:S.ex, c:'#c4870a', t:'상장 · 매각'}])}
+      <div class="legend"><span><i style="background:#cf3420"></i>파산 ${P(S.z)}%</span><span><i style="background:#b9ae97"></i>버팀 ${P(N - S.z - S.ex)}%</span><span><i style="background:#c4870a"></i>상장·매각 ${P(S.ex)}%</span></div>
+      ${F.P ? `<div class="pv ${F.st}"><span>창간호 예언</span> 「${esc(F.P.t)}」 ${F.P.p}%${v ? ` — <b>${esc(v)}</b>` : ''}</div>` : ''}
+      ${F.R ? `<div class="hint">출발선: 운명 ${FATE_N}개 가운데 상위 ${F.R.sp}%</div>` : ''}
+    </div>`;
+  }
+
   /* ---------- 화면 ---------- */
   function html(c, ch, extra){
     const o = c.over, H = ch.head;
     const e = extra || {};
     const prol = ch.prologue, first = [...prol][0];
+    const F = fateSummary(c);
     let s = `<article class="chron-main">
       <p class="chron-prologue"><span class="dropcap">${esc(first)}</span>${esc(prol.slice(first.length))}</p>`;
+    if (F && F.P) s += `<p class="chron-proph"><span class="k">창간호 예언</span>그달 창간호 1면은 이렇게 썼다. 「${esc(F.P.t)}」 ${esc(F.P.s)}</p>`;
     for (const k of ch.chapters){
       s += `<section class="chap"><div class="chap-h"><span class="no">${k.no}장</span><h2>${esc(k.title)}</h2><span class="when num">${ymS(k.a)} – ${ymS(k.b)}</span></div>`;
       if (k.lines.length){
@@ -272,7 +294,14 @@ const Chron = (() => {
       if (k.nums) s += `<p class="chap-nums">${esc(k.nums)}</p>`;
       s += '</section>';
     }
-    s += `<section class="chap finale"><div class="chap-h"><span class="no">끝</span><h2>${esc(H.k)}</h2><span class="when num">${ym(o.month)}</span></div><p>${esc(ch.finale)}</p></section>`;
+    let fin = ch.finale;
+    if (F){
+      const v = prophVerdict(F.P, F.st);
+      if (v) fin += ' ' + v;
+      if (o.kind === 'bankrupt') fin += ` 같은 세상의 평행우주 ${num(F.S.B)}개 가운데 ${num(F.S.z)}곳이 같은 길을 걸었다.`;
+      else if (F.rank) fin += ` 평행우주 ${num(F.S.B)}개의 ${ko(c.founderName, '이/가')} 걸은 길 가운데 ${num(F.rank)}번째로 좋은 결말이었다.`;
+    }
+    s += `<section class="chap finale"><div class="chap-h"><span class="no">끝</span><h2>${esc(H.k)}</h2><span class="when num">${ym(o.month)}</span></div><p>${esc(fin)}</p></section>`;
     s += `<section class="after"><h2>그 후</h2><div class="after-list">${ch.epilogue.map(p => `<div class="after-i ${p.tone}"><div class="who">${esc(p.who)}<small>${esc(p.role)}</small></div><p>${esc(p.text)}</p></div>`).join('')}</div></section>`;
     s += '</article>';
     // 옆 기둥: 점수 · 사실 · 그래프 · 업적 · 단추
@@ -280,6 +309,7 @@ const Chron = (() => {
     let side = `<aside class="chron-side">
       <div class="scorebox ${H.tone}"><div class="k">최종 점수</div><div class="v num">${num(o.score)}</div>
         <div class="s">${e.best ? '<b>개인 최고 기록</b> · ' : ''}${DIFFS[c.diff].name} · 속도 ×${speedMult(o.month).toFixed(2)}</div></div>
+      ${fateBox(c)}
       <table class="t facts">${ch.facts.map(([k, v]) => `<tr><td>${k}</td><td class="r num">${v}</td></tr>`).join('')}</table>
       ${h.length > 1 ? `<div class="chart-card" style="--tc:#1f5fae;margin-top:14px"><h3><i></i>월 매출 10년<span class="num">${won(c.peak.mrr)}</span></h3>${lineChart([{v:h.map(x => x.mrr), color:'#1f5fae', w:2.2, fill:true}], {months:h.map(x => x.month), w:420, h:160})}</div>` : ''}
       ${e.fresh && e.fresh.length ? `<div class="newach"><h3>새로 얻은 업적</h3>${e.fresh.map(a => `<div class="ach on">${ic(a.icon)}<div><b>${esc(a.n)}</b><small>${esc(a.d)}</small></div></div>`).join('')}</div>` : ''}
@@ -356,6 +386,8 @@ const Chron = (() => {
     g.fillStyle = '#443e36'; g.font = `600 24px ${SANS}`; g.fillText('최종 점수', gx, ry); ry += 72;
     g.fillStyle = '#cf3420'; g.font = `600 76px ${MONO}`; g.fillText(num(o.score), gx, ry); ry += 30;
     const rows = [['창업자 몫', won(o.founderValue || 0)], ['운영 기간', `${o.month}개월`], ['최고 월 매출', won(c.peak.mrr)], ['누적 투자', c.rounds.length ? won(c.totalRaised) : '없음']];
+    const F = fateSummary(c);
+    if (F && o.kind !== 'bankrupt' && (F.rank || F.top)) rows.splice(1, 0, ['평행우주', F.rank ? `${num(F.rank)}번째 / ${num(F.S.B)}` : '상위 ' + F.top]);
     for (const [k, v] of rows){
       ry += 26; g.fillStyle = '#d9cfb8'; g.fillRect(gx, ry, gw, 1.5); ry += 40;
       g.fillStyle = '#443e36'; g.font = `400 23px ${SANS}`; g.fillText(k, gx, ry);
@@ -399,5 +431,5 @@ const Chron = (() => {
   }
   const o2s = k => ({ipo:'상장', mna:'매각', time:'10년', bankrupt:'폐업', ousted:'퇴임'})[k] || k;
 
-  return {build, html, awardAch, achGot, ACH, card, saveCard};
+  return {build, html, awardAch, achGot, ACH, card, saveCard, fateBox};
 })();

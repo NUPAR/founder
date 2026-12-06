@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
-const CORE_FILES = ['dmath.js', 'data.js', 'world.js', 'company.js', 'rivals.js', 'people.js', 'events.js', 'events2.js', 'game.js'];
+const CORE_FILES = ['dmath.js', 'data.js', 'world.js', 'company.js', 'rivals.js', 'people.js', 'events.js', 'events2.js', 'game.js', 'fates.js'];
 const CORE_DIR = path.join(__dirname, '..', 'js', 'core');
 
 function coreSource(){
@@ -13,7 +13,7 @@ function coreSource(){
 function loadCore(){
   const src = '"use strict";\n' + coreSource() + `
 ;globalThis.__core = {newGame, act, replay, replayStep, Company, scoreNow, dailySpec, IND, IND_KEYS, ROLES, ROLE_KEYS, PROJECTS, PROJ, CHANNELS, ROUNDS,
-  OFFICES, EXECS, BACKGROUNDS, COFOUNDERS, DIFFS, LOANS, EV, EVENTS, canRaise, ipoChecks, budgetMax, projCost, rivalBuyable, rivalValue, GAME_VERSION, MAX_MONTHS};`;
+  OFFICES, EXECS, BACKGROUNDS, COFOUNDERS, DIFFS, LOANS, EV, EVENTS, canRaise, ipoChecks, budgetMax, projCost, rivalBuyable, rivalValue, GAME_VERSION, MAX_MONTHS, FATE_N, FATES, fateSpec, fateRow, fatePct, buildWorld};`;
   const ctx = {console};
   vm.createContext(ctx);
   vm.runInContext(src, ctx, {filename:'core.js'});
