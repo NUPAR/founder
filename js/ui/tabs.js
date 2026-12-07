@@ -148,6 +148,7 @@ function tabOverview(c, ui){
     ${stat('월 순이익', L ? won(L.net) : '—', L ? `EBITDA ${won(L.ebitda)}` : '', L ? toneOf(L.net) : '')}
     ${stat('런웨이', rwTxt(rw), `현금 ${won(c.cash + c.treasuryTotal())}${room > 0 ? ` · 대출 여유 ${won(room)}` : ''}`, rw < 6 ? 'bad' : '')}
   </div>`;
+  s += cardStrip(c);
   s += universeSec(c, ui);
   const ms = h.map(x => x.month);
   s += `<div class="grid2" style="margin-bottom:18px">${chartCard('월 매출', won(c.mrr), COL.blue, lineChart([{v:h.map(x => x.mrr), color:COL.blue, w:2.2, fill:true}], {months:ms, w:420, h:170}))}${chartCard('현금', won(c.cash), COL.gold, lineChart([{v:h.map(x => x.cash), color:COL.gold, w:2.2, fill:true}], {months:ms, w:420, h:170}))}</div>`;
@@ -167,6 +168,46 @@ function tabOverview(c, ui){
   return s;
 }
 
+/* ---------- 경영 원칙 ---------- */
+const cardCol = k => CARD_CAT[CARDS[k].cat][1];
+function cardStrip(c){
+  const held = c.cards || [], slots = cardSlots(c), cb = combosOf(c);
+  let chips = held.map(k => `<span class="slot" style="--cc:${cardCol(k)}">${esc(CARDS[k].name)}</span>`).join('');
+  for (let i = held.length; i < slots; i++) chips += '<span class="slot empty">빈 칸</span>';
+  chips += cb.map(x => `<span class="slot combo">${ic('star', 'sm')}${esc(x.name)}</span>`).join('');
+  return `<div class="principles"><span class="label">경영 원칙 ${held.length}/${slots}</span><div class="slots">${chips}</div><a href="#" data-ui="tab:founder" class="more">자세히</a></div>`;
+}
+function cardsSec(c){
+  const held = c.cards || [], slots = cardSlots(c), known = knownCombos();
+  const since = k => { const L = (c.cardLog || []).filter(x => x.k === k && !x.out).pop(); return L ? ymS(L.m) + '부터' : ''; };
+  let s = '<div class="items">';
+  for (const k of held){ const K = CARDS[k];
+    s += `<div class="item"><div class="glyph" style="color:${cardCol(k)}">${ic('star')}</div><div><div class="t">${esc(K.name)} <small class="dim">${CARD_CAT[K.cat][0]} · ${since(k)}</small></div>
+      <div class="d"><span class="good">▲ ${esc(K.up.join(' · '))}</span><br><span class="bad">▼ ${esc(K.down.join(' · '))}</span></div></div><div class="acts"></div></div>`; }
+  for (let i = held.length; i < slots; i++) s += '<div class="item off"><div class="glyph">' + ic('plus') + '</div><div><div class="t">빈 칸</div><div class="d">다음 워크숍에서 채울 수 있습니다.</div></div><div class="acts"></div></div>';
+  for (const cb of combosOf(c)) s += `<div class="item"><div class="glyph fill">${ic('star')}</div><div><div class="t">숨은 조합 「${esc(cb.name)}」</div><div class="d">${esc(CARDS[cb.a].name)} + ${esc(CARDS[cb.b].name)} — ${esc(cb.d)}</div></div><div class="acts"></div></div>`;
+  s += '</div>';
+  s += `<p class="hint">새 원칙은 창업 첫날 · 투자 유치 · 연말 워크숍에 세 장씩 옵니다. 칸은 시리즈 A(또는 2년 차)와 시리즈 B(또는 4년 차)에 하나씩 늘어납니다. 모든 원칙에는 단점이 있으니, 회사 사정이 바뀌면 바꿔 끼우세요.</p>`;
+  s += `<div class="combo-book">${COMBOS.map(cb => known.has(cb.id) ? `<span class="on">${esc(cb.name)}<small>${esc(CARDS[cb.a].name)} + ${esc(CARDS[cb.b].name)}</small></span>` : '<span>???<small>아직 찾지 못한 조합</small></span>').join('')}</div>`;
+  return s;
+}
+
+/* ---------- 숙적 ---------- */
+const NEM_COL = {flex:'#c4870a', grind:'#13805a', poet:'#7c3f9c', boss:'#8a5a2b'};
+function nemPanel(c){
+  const N = c.nem; if (!N) return '';
+  const rv = nemRv(c), A = NEM_ARCH[N.arch];
+  if (!N.met && !N.comps.length) return sec('숙적', `<div class="nem-card unknown"><div class="nem-face q">?</div><div><div class="kicker">숙적</div><h3>아직 정체를 모른다</h3><p class="hint">${rv ? esc(josa(rv.name, '이/가')) + ' 시장에 들어오면 그 회사 대표와 만나게 됩니다.' : ''} 소문으로는 꽤 이상한 사람이라고 합니다.</p></div></div>`);
+  const alive = rv && rv.alive;
+  const rec = [`맞대결 <b>${N.wins}승 ${N.losses}패</b>`, `역전 ${N.flips}번`].concat(N.truce ? ['휴전 중'] : []);
+  const past = N.comps.map(x => `${esc(x.name)} (${({bankrupt:'폐업', acquired:'매각', withdraw:'철수', ours:'우리가 인수'})[x.fate] || '퇴장'})`).join(' → ');
+  const line = alive ? nemLine(c, N.lead === true ? 'overtake' : N.lead === false ? 'overtaken' : 'intro', alive ? c.month : 0) : (A.down[(N.comps[N.comps.length - 1] || {}).fate] || '');
+  return sec('숙적', `<div class="nem-card" style="--nc:${NEM_COL[N.arch]}"><canvas class="nem-face" width="30" height="30" data-portrait="nem_${N.arch}"></canvas>
+    <div><div class="kicker">${esc(A.name)} · ${esc(A.title)}</div><h3>${esc(N.name)}<small>${alive ? esc(rv.name) + ' 대표' : '지금은 회사가 없다'}</small></h3>
+    <p class="q">${alive ? '"' + esc(line) + '"' : esc(line)}</p>
+    <div class="nem-rec">${rec.join(' · ')}${past ? `<br><small class="dim">거쳐 간 회사: ${past}</small>` : ''}</div></div></div>`, alive ? (N.lead === true ? '고객 수 우리가 앞섬' : N.lead === false ? '고객 수 숙적이 앞섬' : '') : '');
+}
+
 /* ---------- 시장 ---------- */
 function tabMarket(c){
   const I = c.I, e = c.effects(), L = c.last, tam = I.tam * e.tam;
@@ -183,12 +224,14 @@ function tabMarket(c){
     <input type="range" min="${I.minP}" max="${I.maxP}" step="${I.pStep}" value="${c.price}" data-set="price">
     <span class="v" data-show="price">${won(c.price)}</span>
     <span class="note">시장 평균 ${won(I.market)} · 지금 <b class="${ratio > 1.15 ? 'bad' : ratio < 0.85 ? 'gold' : ''}">${Math.round(ratio * 100)}%</b>. 비싸면 전환이 줄고 이탈이 늘며, 싸면 매출이 줄어듭니다. 가격 민감도 ${I.elasticity}</span></div>`);
+  s += nemPanel(c);
+  const isNem = rv => c.nem && (rv.id === c.nem.rid || c.nem.comps.some(x => x.name === rv.name));
   let rows = '';
   for (const rv of c.rivals){
     const st = rivalStatus(rv), T = RIVAL_TYPES[rv.type];
     const acts = rv.alive && rv.entered ? B('비교 광고', ['rivalAd', rv.id], {dis:c.month - (c.flags.rivalAdM || -99) < 3, title:'3개월에 한 번. 비용 = max(5천만, MRR×0.5)'})
       + (rivalBuyable(c, rv) ? B(`인수 ${won(rivalValue(c, rv))}`, ['rivalBuy', rv.id], {dis:rivalValue(c, rv) > c.cash}) : '') : '';
-    rows += `<tr class="${rv.alive ? '' : 'sub'}"><td><b>${esc(rv.name)}</b><br><small class="dim">${T.name}</small></td>
+    rows += `<tr class="${rv.alive ? '' : 'sub'}"><td><b>${esc(rv.name)}</b>${isNem(rv) && (c.nem.met || !rv.alive) ? ' <span class="tag bad">숙적</span>' : ''}<br><small class="dim">${T.name}</small></td>
       <td class="r num">${rv.entered ? num(rv.cust) : '—'}</td><td class="r num">${rv.entered ? Math.round(rv.q) : '—'}</td><td class="r num">${rv.entered ? Math.round(rv.b) : '—'}</td>
       <td class="r num">${won(rv.price)}</td><td><span class="tag ${st.tone}">${st.t}</span></td><td class="r">${acts}</td></tr>`;
   }
@@ -196,9 +239,9 @@ function tabMarket(c){
   s += sec('경쟁 구도', `<div class="tw"><table class="t"><tr><th>회사</th><th class="r">고객</th><th class="r">품질</th><th class="r">브랜드</th><th class="r">가격</th><th>상태</th><th></th></tr>${rows}</table></div>
     <p class="hint">출시 전 경쟁사는 언젠가 시장에 들어옵니다. 자금난에 빠진 경쟁사는 시리즈 시드 이후 인수할 수 있습니다.</p>`);
   if (c.history.length > 1){
-    const cols = [COL.blue, COL.teal, COL.plum];
-    const ser = [{v:c.history.map(x => x.customers), color:COL.red, w:2.6, fill:.1}].concat(c.rivals.map((rv, i) => ({v:c.history.map(x => x.rivals ? x.rivals[i] : 0), color:cols[i], w:1.2})));
-    s += sec('고객 수 추이', lineChart(ser, {months:c.history.map(x => x.month), fmt:v => num(v)}) + legend([[c.name, COL.red]].concat(c.rivals.map((rv, i) => [rv.name, cols[i]]))));
+    const cols = [COL.blue, COL.teal, COL.plum, COL.orange, COL.slate];
+    const ser = [{v:c.history.map(x => x.customers), color:COL.red, w:2.6, fill:.1}].concat(c.rivals.map((rv, i) => ({v:c.history.map(x => x.rivals ? x.rivals[i] || 0 : 0), color:cols[i % cols.length], w:1.2})));
+    s += sec('고객 수 추이', lineChart(ser, {months:c.history.map(x => x.month), fmt:v => num(v)}) + legend([[c.name, COL.red]].concat(c.rivals.map((rv, i) => [rv.name, cols[i % cols.length]]))));
   }
   if (c.rnews.length) s += sec('업계 소식', `<div class="feed-list">${c.rnews.slice(-10).reverse().map(n => `<div class="fi ${n.tone}">${ic('swords')}<span><span class="num dim">${ymS(n.m)}</span> ${esc(n.t)}</span></div>`).join('')}</div>`);
   return s;
@@ -425,6 +468,7 @@ function tabFounder(c){
     ${stat('현재 평가 점수', num(scoreNow(c)), `지분 가치 70% 기준 · 속도 ×${speedMult(c.month).toFixed(2)}`)}
   </div>`;
   s += meter('체력', F.energy, 100, F.energy < 30 ? 'bad' : F.energy > 70 ? 'good' : '') + meter('평판', F.rep, 100, 'gold');
+  s += sec('경영 원칙', cardsSec(c), `${(c.cards || []).length}/${cardSlots(c)}칸 · 숨은 조합 ${knownCombos().size}/${COMBOS.length} 발견`);
   s += sec('대표 급여', `<div class="ctl"><span class="k">월 급여</span>${seg(FOUNDER_SALARY.map((x, i) => [i, x.n]), F.salary, v => ['fsalary', v])}<span class="v">${won(FOUNDER_SALARY[F.salary].v)}</span>
     <span class="note">무급이면 체력이 더 빨리 닳습니다. 적자인데 시장가를 받으면 이사회가 싫어합니다. 공동창업자도 같은 급여를 받습니다.</span></div>`);
   const cd = F.cd, row = (icon, t, d, a, k, extra) => `<div class="item"><div class="glyph">${ic(icon)}</div><div><div class="t">${t}</div><div class="d">${d}</div></div><div class="acts">${cd[k] > 0 ? `<span class="tag dim">${cd[k]}개월 후</span>` : B('하기', a, {dis:extra})}</div></div>`;
@@ -457,6 +501,6 @@ const TABS = [
   {id:'growth', name:'성장', pg:'E1', col:COL.orange, ds:'마케팅 예산과 유입', f:tabGrowth},
   {id:'finance', name:'재무', pg:'F1', col:COL.green, ds:'손익 · 대출 · 자금 운용', f:tabFinance},
   {id:'invest', name:'투자', pg:'G1', col:COL.gold, ds:'라운드 · 주주 · 이사회 · 상장', f:tabInvest},
-  {id:'founder', name:'창업자', pg:'H1', col:COL.rose, ds:'체력 · 평판 · 급여', f:tabFounder},
+  {id:'founder', name:'창업자', pg:'H1', col:COL.rose, ds:'체력 · 평판 · 급여 · 경영 원칙', f:tabFounder},
   {id:'record', name:'기록', pg:'Z1', col:COL.slate, ds:'이정표와 연대기', f:tabRecord},
 ];

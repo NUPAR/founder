@@ -2,7 +2,7 @@
 /* =====================================================================
    CORE / DATA — 밸런스 상수와 공용 도우미 (DOM 없음 · 서버와 공유)
    ===================================================================== */
-const GAME_VERSION = '1.2';   // 1.1: 파산 직전 「벼랑 끝」 결정 · 1.2: 이사회 배틀 · 후반 장편 사건
+const GAME_VERSION = '1.3';   // 1.1: 파산 직전 「벼랑 끝」 결정 · 1.2: 이사회 배틀 · 후반 장편 사건
 const MAX_MONTHS = 120, START_YEAR = 2027, START_CASH = 5e7;
 
 /* ---------- 도우미 ---------- */
@@ -289,8 +289,8 @@ const ASSETS = [
 ];
 const LOANS = [
   {id:'policy',  name:'정책자금 대출', rate:0.03,  desc:'정부 보증 창업 대출 · 한도 3억', limit:c => 3e8 + (c.bonus.policy || 0)},
-  {id:'bank',    name:'은행 대출',     rate:0.065, desc:'한도 = 월매출 × 6 (CFO ×1.5)', limit:c => c.mrr * 6 * (c.execs.cfo ? 1.5 : 1)},
-  {id:'venture', name:'벤처 대출',     rate:0.11,  desc:'시리즈 A 이후 · 누적 투자금의 25%', limit:c => c.roundIdx >= 2 ? c.totalRaised * 0.25 : 0},
+  {id:'bank',    name:'은행 대출',     rate:0.065, desc:'한도 = 월매출 × 6 (CFO ×1.5)', limit:c => c.mrr * 6 * (c.execs.cfo ? 1.5 : 1) * cardLoan(c)},
+  {id:'venture', name:'벤처 대출',     rate:0.11,  desc:'시리즈 A 이후 · 누적 투자금의 25%', limit:c => c.roundIdx >= 2 ? c.totalRaised * 0.25 * cardLoan(c) : 0},
 ];
 
 const MILESTONES = [

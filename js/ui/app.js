@@ -6,7 +6,7 @@ const $ = (s, el) => (el || document).querySelector(s);
 const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
 const app = $('#app');
 let C = null;                       // 진행 중인 회사
-const ui = {seen:new Set(), tab:'overview', feed:[], miles:[], mile:null, modal:null, speed:0, timer:0, lastMonth:0, feedAll:false, drag:false};
+const ui = {seen:new Set(), tab:'overview', feed:[], miles:[], mile:null, modal:null, speed:0, timer:0, lastMonth:0, feedAll:false, drag:false, nemQ:[], comboQ:[]};
 const narrow = () => matchMedia('(max-width:860px)').matches;
 
 /* ---------- 토스트 · 모달 ---------- */
@@ -51,6 +51,8 @@ function doAct(a, quiet, sure){
   if (out.projDone){ const p = PROJ[out.projDone]; feedAdd(p.icon, `<b>${esc(p.name)}</b> 개발 완료 — ${esc(p.desc)}`, 'good', true); }
   for (const m of out.miles) ui.miles.push(m);
   for (const q of out.cues) Sound.play(q);
+  if (out.nem) for (const k of out.nem) nemNote(k);
+  if (out.combos) for (const id of out.combos){ ui.comboQ.push(id); learnCombo(id); }
   if (isEnd) universeTick(true);
   if (r.msg && !isEnd){
     if (a[0] === 'choose' || a[0] === 'neg') {/* 모달에서 보여 줌 */}
@@ -84,8 +86,15 @@ function flow(){
   if (!C || ui.modal) return;
   if (C.over){
     stopAuto();
+    ui.nemQ = []; ui.comboQ = [];
     if (!ui.endCine && !ui.ended && Cine.allows('key')){ ui.endCine = true; Cine.play(Cuts.ending(C), {id:'end:' + C.over.kind}).then(() => showEnding()); return; }
     showEnding(); return;
+  }
+  if (ui.comboQ.length){ showCombo(ui.comboQ.shift()); return; }
+  if (ui.nemQ.length){
+    const k = ui.nemQ.shift(), cl = Cuts.nem(C, k);
+    if (cl && Cine.allows(cl.level)){ Cine.play(cl.script, {id:cl.id}).then(() => flow()); return; }
+    return flow();
   }
   if (C.pending.length){ showPending(); return; }
   if (ui.miles.length){ const id = ui.miles.shift(); ui.mile = id; showMilestone(id); return; }
@@ -216,6 +225,7 @@ function render(){
     const y = window.scrollY, TB = TABS.find(t => t.id === ui.tab);
     $('#panel').innerHTML = `<div class="secband"><span class="pg">${TB.pg}</span><span class="nm">${TB.name}</span><span class="ds">${TB.ds}</span></div>` + TB.f(c, ui);
     $$('#panel input[type=range]').forEach(fillRange);
+    Cine.portraits($('#panel'));
     window.scrollTo(0, y);
   }
   $('#caption').innerHTML = Scene.caption(c);
@@ -253,6 +263,7 @@ const CAT = {board:'이사회', cofounder:'공동창업자', exit:'인수 제안
 function showPending(){
   const p = C.pending[0];
   if (p.k === 'ev' && p.id === 'mtg'){ stopAuto(); return Meet.open(C, p); }
+  if (p.k === 'ev' && p.id === 'card') return showCards(p);
   if (p.k === 'ev'){
     const cl = ui.clipFor !== p && Cuts.clip(C, p);
     if (cl && Cine.allows(cl.level)){ ui.clipFor = p; stopAuto(); Cine.play(cl.script, {id:cl.id}).then(() => { if (C && C.pending[0] === p) showEvent(p); }); return; }
@@ -272,17 +283,95 @@ function showEvent(p){
   stopAuto();
 }
 function pickEvent_(i){
-  const p = C.pending[0], ev = EV[p.id], label = ev.choices(C, p.d)[i].label, n0 = C.rounds.length;
+  const p = C.pending[0], ev = EV[p.id], label = ev.choices(C, p.d)[i].label, n0 = C.rounds.length, wl = C.nem ? C.nem.wins + ':' + C.nem.losses : '';
   const r = doAct(['choose', i]); if (!r || !r.ok) return;
   feedAdd(ev.icon, `<b>${esc(ev.title)}</b> — ${esc(label)}. ${esc(r.msg)}`, ev.tone === 'gold' ? 'gold' : ev.tone, true);
   renderFeed();
-  const aft = Cuts.after(C, p.id) || (!n0 && C.rounds.length === 1 ? Cuts.firstMoney(C, C.rounds[0]) : null);
-  if (aft && Cine.allows('key')){ closeModal(true); Cine.play(aft, {id:'after:' + p.id}).then(() => resultModal(ev, label, r.msg)); return; }
+  const aft = Cuts.after(C, p.id, wl) || (!n0 && C.rounds.length === 1 ? Cuts.firstMoney(C, C.rounds[0]) : null);
+  if (aft && Cine.allows(aft.lvl || 'key')){ closeModal(true); Cine.play(aft, {id:'after:' + p.id}).then(() => resultModal(ev, label, r.msg)); return; }
   const m = ui.modal.el.querySelector('.modal');
   m.querySelector('.choices').outerHTML = `<div class="result"><b>${esc(label)}</b><br>${esc(r.msg || '')}</div><div class="foot"><button class="btn primary" data-ui="close">계속</button></div>`;
   ui.modal.kind = 'result'; ui.modal.onKey = k => { if (k === 'Enter' || k === ' ') closeModal(); };
   ui.modal.onClose = () => flow();
   m.querySelector('.btn.primary').focus({preventScroll:true});
+}
+/* ---------- 경영 원칙 카드 ---------- */
+const CARD_CAT = {money:['자금', '#c4870a'], growth:['성장', '#e2682b'], product:['제품', '#7c3f9c'], people:['사람', '#0b8793']};
+const COMBO_KEY = 'founder.combos';
+const knownCombos = () => new Set(Save.ls.get(COMBO_KEY) || []);
+function learnCombo(id){ const k = knownCombos(); if (!k.has(id)){ k.add(id); Save.ls.set(COMBO_KEY, [...k]); } }
+/* 이 카드를 들면 생기는 조합 (지금 손에 든 카드와) · 알려진 짝 */
+function comboHint(k, held, known){
+  const make = COMBOS.filter(cb => (cb.a === k && held.includes(cb.b)) || (cb.b === k && held.includes(cb.a)));
+  if (make.length) return `<div class="pc-combo on">${ic('star', 'sm')}${make.map(cb => known.has(cb.id) ? `「${esc(cb.name)}」 완성` : '숨은 조합이 생긴다 ?').join(' · ')}</div>`;
+  const kn = COMBOS.filter(cb => (cb.a === k || cb.b === k) && known.has(cb.id));
+  if (kn.length) return `<div class="pc-combo">짝: ${kn.map(cb => `「${esc(CARDS[cb.a === k ? cb.b : cb.a].name)}」`).join(' · ')}</div>`;
+  return '';
+}
+function cardTile(k, i, o){
+  const K = CARDS[k], cat = CARD_CAT[K.cat];
+  return `<button class="pcard" data-ui="pcard:${i}" style="--cc:${cat[1]}">
+    <div class="pc-top"><span class="pc-cat">${cat[0]}</span><span class="n">${i + 1}</span></div>
+    <div class="pc-name">${esc(K.name)}</div><div class="pc-flavor">${esc(K.flavor)}</div>
+    <ul class="pc-up">${K.up.map(t => `<li>${esc(t)}</li>`).join('')}</ul><ul class="pc-down">${K.down.map(t => `<li>${esc(t)}</li>`).join('')}</ul>
+    ${comboHint(k, o.held, o.known)}<div class="pc-go">${o.full ? '바꿔 끼우기' : '이 원칙으로'}</div></button>`;
+}
+function slotBar(c){
+  const held = c.cards, slots = cardSlots(c), cb = combosOf(c);
+  let s = held.map(k => `<span class="slot" style="--cc:${CARD_CAT[CARDS[k].cat][1]}">${esc(CARDS[k].name)}</span>`).join('');
+  for (let i = held.length; i < slots; i++) s += '<span class="slot empty">빈 칸</span>';
+  for (let i = slots; i < 3; i++) s += `<span class="slot locked">${i === 1 ? '시리즈 A · 2년 차에 열림' : '시리즈 B · 4년 차에 열림'}</span>`;
+  return `<div class="slots">${s}${cb.map(x => `<span class="slot combo">${ic('star', 'sm')}${esc(x.name)}</span>`).join('')}</div>`;
+}
+function showCards(p){
+  const d = p.d, held = C.cards, full = held.length >= cardSlots(C), known = knownCombos();
+  const head = d.why === 'start' ? '창업 첫날 — 첫 번째 원칙' : d.why === 'round' ? `${d.round} 유치 기념 워크숍` : `${Math.ceil(C.month / 12)}년 차 연말 워크숍`;
+  const lede = d.why === 'start' ? '회사가 무엇을 믿을지 정합니다. 세 장 중 한 장. 모든 원칙에는 대가가 붙어 있습니다.' : '세 장 중 한 장을 고릅니다. 지금 회사 사정에 맞는 원칙을 고르세요. 공짜 원칙은 없습니다.';
+  openModal(`${evHead('star', 'gold', '경영 원칙', head)}<div class="body">${lede}${full ? ' <b>칸이 다 찼습니다.</b> 새 카드를 고르면 지금 원칙 하나를 내려놓습니다.' : ''}</div>
+    ${slotBar(C)}<div class="pcards">${d.offer.map((k, i) => cardTile(k, i, {held, known, full})).join('')}</div>
+    ${full ? '<div class="foot"><button class="btn" data-ui="pcard:3">지금 원칙을 지킨다</button></div>' : ''}`,
+    {kind:'ev', wide:true, cat:'founder', onKey:k => { const i = +k - 1; if (i >= 0 && i < (full ? 4 : 3)) pickCard(i); }});
+  stopAuto();
+}
+function pickCard(i){
+  const p = C.pending[0]; if (!p || p.id !== 'card') return;
+  const k = p.d.offer[i];
+  const r = doAct(['choose', i]); if (!r || !r.ok) return;
+  closeModal(true); Sound.play(k ? 'good' : 'click');
+  if (k) feedAdd('star', `<b>경영 원칙</b> — ${esc(r.msg)}`, 'gold', true);
+  if (!(C.pending[0] && C.pending[0].id === 'cardSwap') && !ui.comboQ.length) toast(r.msg);
+  render(); flow();
+}
+function showCombo(id){
+  const cb = COMBO[id]; if (!cb) return flow();
+  const A = CARDS[cb.a], B = CARDS[cb.b], n = knownCombos().size;
+  Sound.play('mile');
+  openModal(`<div class="extra combo"><div class="band gold">숨은 조합 발견<small>${esc(C.name)} · 경영 원칙</small></div>
+    <div class="combo-pair"><span class="slot" style="--cc:${CARD_CAT[A.cat][1]}">${esc(A.name)}</span><b>+</b><span class="slot" style="--cc:${CARD_CAT[B.cat][1]}">${esc(B.name)}</span></div>
+    <h2>「${esc(cb.name)}」</h2><p class="lede" style="text-align:center">${esc(cb.d)}</p><p class="hint" style="text-align:center">지금까지 찾은 숨은 조합 ${n} / ${COMBOS.length}</p><div class="combo-stamp">발견</div></div>
+    <div class="foot"><button class="btn primary" data-ui="close">계속</button></div>`,
+    {kind:'mile', onClose:() => flow(), onKey:k => { if (k === 'Enter' || k === ' ') closeModal(); }});
+  stopAuto();
+}
+/* 숙적 소식: 피드에 남기고, 컷신은 flow() 가 차례로 튼다 */
+function nemNote(key){
+  const N = C.nem; if (!N) return;
+  const rv = nemRv(C), A = NEM_ARCH[N.arch], [k, fate] = key.split(':'), nm = esc(N.name), coRaw = rv ? rv.name : '', co = esc(coRaw);
+  const T = {
+    intro:[`<b>숙적 등장</b> — ${nm}(${esc(A.title)}), ${co} 대표. "${esc(nemLine(C, 'intro', 0))}"`, 'bad', true],
+    raise:[`<b>숙적 ${co}</b> 투자 유치 — "${esc(nemLine(C, 'raise'))}"`, 'bad'],
+    distress:[`<b>숙적 ${co}</b> 자금난 — "${esc(nemLine(C, 'distress'))}"`, 'good'],
+    overtake:[`<b>숙적을 앞질렀다</b> — 고객 수에서 ${esc(josa(coRaw, '을/를'))} 역전. ${nm}: "${esc(nemLine(C, 'overtake'))}"`, 'good', true],
+    overtaken:[`<b>숙적에게 추월당했다</b> — ${esc(josa(coRaw, '이/가'))} 고객 수에서 앞섰다. ${nm}: "${esc(nemLine(C, 'overtaken'))}"`, 'bad', true],
+    back:[`<b>숙적의 귀환</b> — ${nm}, 새 회사 ${esc(josa(coRaw, '으로/로'))} 돌아왔다. "${esc(nemLine(C, 'back', 0))}"`, 'bad', true],
+    down:[`<b>숙적 퇴장</b> — ${co} ${({bankrupt:'서비스 종료', acquired:'매각', withdraw:'사업 철수', ours:'우리 회사에 인수'})[fate] || '퇴장'}. 그 후 ${esc(josa(N.name, '은/는'))} ${esc(A.down[fate] || A.down.bankrupt)}`, fate === 'acquired' ? '' : 'gold', true],
+  }[k];
+  if (!T) return;
+  if (k === 'intro' && N.gen > 1) T[0] = `<b>숙적의 새 회사</b> — ${co} 출시.`;
+  feedAdd('swords', T[0], T[1], !!T[2]);
+  if (k === 'overtake') toast(`숙적 ${josa(coRaw, '을/를')} 앞질렀습니다`);
+  if (k === 'overtaken') toast(`숙적 ${coRaw}에게 추월당했습니다`, 'bad');
+  ui.nemQ.push(key);
 }
 function resultModal(ev, label, msg){
   openModal(`${evHead(ev.icon, ev.tone === 'gold' ? 'gold' : ev.tone, CAT[ev.cat] || '소식', ev.title)}<div class="result"><b>${esc(label)}</b><br>${esc(msg || '')}</div><div class="foot"><button class="btn primary" data-ui="close">계속</button></div>`,
@@ -785,14 +874,14 @@ function beginGame(params, ch){
   if (C.cofounder) feedAdd('users', `${esc(C.cofounder.name)}이(가) 공동창업자로 합류했다.`, 'good');
   if (ch) feedAdd('swords', `「${esc(ch.name)}」의 도전장 — ${esc(ch.founder)} 대표는 이 세상에서 ${num(ch.score)}점을 냈다.`, '', true);
   render(); Sound.play('page');
-  ui.endCine = false;
-  if (Cine.allows('key')) Cine.play(Cuts.start(C), {id:'start'});
+  ui.endCine = false; ui.nemQ = []; ui.comboQ = [];
+  if (Cine.allows('key')) Cine.play(Cuts.start(C), {id:'start'}).then(() => flow()); else flow();
 }
 function continueGame(){
   const s = Save.read(); if (!s) return showTitle();
   const r = replay(s.params, s.acts);
   if (!r.ok){ toast(`저장 기록을 재생하지 못했습니다 (${r.err}). 버전이 바뀌었을 수 있습니다.`, 'bad'); return; }
-  C = r.c; Save.adopt(s.params, s.acts, s.ch); ui.endCine = false;
+  C = r.c; Save.adopt(s.params, s.acts, s.ch); ui.endCine = false; ui.nemQ = []; ui.comboQ = [];
   ui.feed = []; ui.miles = []; ui.mile = null; ui.tab = 'overview'; ui.ended = false; ui.feedAll = false;
   Universe.start(s.params); ui.urank = {}; ui.utier = 0; ui.pstate = null;
   gameShell();
@@ -823,6 +912,7 @@ document.addEventListener('click', e => {
     case 'close': closeModal(); break;
     case 'riskok': { const a = ui.riskAct; ui.riskAct = null; closeModal(true); if (a){ Sound.play('click'); doAct(a, false, true); flow(); } break; }
     case 'pick': pickEvent_(+v); break;
+    case 'pcard': pickCard(+v); break;
     case 'terms': answer(['choose', +v]); break;
     case 'angel': answer(['choose', +v]); break;
     case 'neg': { const r = doAct(['neg', +v]); if (r && r.ok){ Sound.play(r.res.okNeg ? 'good' : 'fire'); showTerms(C.pending[0], r.msg); } break; }

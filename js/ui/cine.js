@@ -34,6 +34,11 @@ const Cine = (() => {
     reporter:{skin:SKIN[0], hair:'bun', hairC:'#3d2f25', suit:'#b0782a', tie:'', shirt:'#e4ecee'},
     rider:{skin:SKIN[1], hair:'helmet', hairC:'#cf3420', suit:'#e2682b', tie:'', shirt:'#e2682b'},
     staff:{skin:SKIN[2], hair:'short', hairC:'#3d2f25', suit:'#1fa06b', tie:''},
+    // 숙적 — 허세왕 · 갓생러 · 감성 시인 · 전 직장 부장님
+    nem_flex:{skin:SKIN[0], hair:'slick', hairC:'#1d1b1a', suit:'#c4870a', tie:'', shirt:'#1a1814', acc:'shades', chain:1, def:'m'},
+    nem_grind:{skin:SKIN[2], hair:'band', hairC:'#1d1b1a', band:'#cf3420', suit:'#13805a', tie:'', shirt:'#13805a', stripe:1, pants:'#13805a', def:'h'},
+    nem_poet:{skin:SKIN[3], hair:'beret', hairC:'#3d2f25', hatC:'#7c3f9c', suit:'#1a1814', tie:'', shirt:'#1a1814', scarf:'#c63d6c', def:'d'},
+    nem_boss:{skin:SKIN[1], hair:'combover', hairC:'#3b3833', suit:'#6b5b4a', tie:'#7c3f9c', acc:'glasses', mus:1, belly:1, def:'m'},
   };
   function look(who, name){
     if (who === 'founder') return lookFrom(name || 'founder');
@@ -57,19 +62,26 @@ const Cine = (() => {
     if (an === 'shake') x += ((now / 40) | 0) % 2 ? 1 : -1;
     if (an === 'fall') rot = Math.min(1, p * 1.6) * Math.PI / 2 * (a.dir > 0 ? -1 : 1);
     if (an === 'cheer' || an === 'nod') y -= ((now / 120) | 0) % 2;
+    if (an === 'dance') x += ((now / 130) | 0) % 2 ? 2 : -2;
+    if (an === 'pump') y -= ((now / 90) | 0) % 2 ? 3 : 0;
     if (!an && !walking) y -= ((now / 600 + a.ph) | 0) % 2 ? 0 : 0;
     if (a.sit) y += 0;
     g.save();
     g.translate(Math.round(x), Math.round(y));
     if (rot) g.rotate(rot);
     if (a.scale) g.scale(a.scale, a.scale);
+    if (an === 'spin'){ const k = Math.cos(p * Math.PI * 6); g.scale(Math.abs(k) < 0.15 ? 0.15 * (k < 0 ? -1 : 1) : k, 1); }
     const face = a.face || L.def || 'n';
     // 다리 · 몸
     const step = walking ? (((now / 110) | 0) % 2) : 0;
     if (!a.sit){ R(-5, -6, 4, 6 - step, L.pants); R(1, -6, 4, 5 + step, L.pants); R(-6, -1 - step, 5, 1, '#151515'); R(1, -1, 5, 1, '#151515'); }
     R(-7, -17, 14, 11, L.suit);
+    if (L.belly){ R(-8, -13, 16, 6, L.suit); R(0, -11, 1, 1, '#1a1814'); R(0, -8, 1, 1, '#1a1814'); }
     R(-2, -17, 4, 4, L.shirt);
     if (L.tie) R(-1, -16, 2, 7, L.tie);
+    if (L.stripe){ R(-7, -17, 1, 11, '#f4efe4'); R(6, -17, 1, 11, '#f4efe4'); if (!a.sit){ R(-5, -6, 1, 5, '#f4efe4'); R(4, -6, 1, 5, '#f4efe4'); } }
+    if (L.chain){ R(-4, -17, 1, 2, '#e8b923'); R(3, -17, 1, 2, '#e8b923'); R(-3, -15, 2, 1, '#e8b923'); R(1, -15, 2, 1, '#e8b923'); R(-1, -14, 2, 2, '#ffd56a'); }
+    if (L.scarf){ R(-6, -18, 12, 3, L.scarf); R(2, -16, 3, 7, L.scarf); R(2, -10, 1, 1, L.scarf); R(4, -10, 1, 1, L.scarf); }
     // 팔
     const arm = (side, kind) => {
       const ax = side < 0 ? -10 : 7;
@@ -81,6 +93,7 @@ const Cine = (() => {
     let la = '', ra = '';
     if (an === 'slam') ra = p < 0.45 ? 'up' : '';
     if (an === 'point' || a.pose === 'point') (dir > 0 ? (ra = 'out') : (la = 'out'));
+    if (an === 'dance'){ const u = ((now / 130) | 0) % 2; la = u ? 'up' : 'out'; ra = u ? 'out' : 'up'; }
     if (an === 'cheer' || a.pose === 'cheer'){ const u = ((now / 160) | 0) % 2; la = u ? 'up' : ''; ra = u ? '' : 'up'; }
     if (a.pose === 'up') la = ra = 'up';
     arm(-1, la); arm(1, ra);
@@ -98,6 +111,7 @@ const Cine = (() => {
     // 머리 위 표시
     const top = y - 34;
     if (face === 'w') R(x + 7, top + 8 + ((now / 200) | 0) % 3, 2, 3, TEAR);
+    if (a.sweat) R(x - 9, top + 10 + ((now / 150) | 0) % 4, 2, 3, TEAR);
     if (face === 'a'){ R(x + 6, top + 2, 3, 1, '#cf3420'); R(x + 7, top + 1, 1, 3, '#cf3420'); }
     if (face === 'z'){ g.fillStyle = '#4c5c6e'; g.font = '7px monospace'; g.fillText('z', x + 7, top + 6 - ((now / 300) | 0) % 4); }
     if (a.mark === '!'){ R(x - 1, top - 6, 2, 5, '#cf3420'); R(x - 1, top, 2, 1, '#cf3420'); }
@@ -114,6 +128,9 @@ const Cine = (() => {
       case 'bowl': R(hx - 1, hy - 1, 14, 5, c); break;
       case 'perm': R(hx - 2, hy - 2, 16, 5, c); R(hx - 3, hy + 2, 3, 5, c); R(hx + 12, hy + 2, 3, 5, c); for (let i = 0; i < 5; i++) R(hx - 1 + i * 3, hy - 2, 1, 1, 'rgba(0,0,0,.25)'); break;
       case 'bald': R(hx - 1, hy + 4, 1, 3, c); R(hx + 12, hy + 4, 1, 3, c); R(hx + 3, hy + 1, 3, 1, 'rgba(255,255,255,.45)'); break;
+      case 'band': R(hx, hy - 1, 12, 4, c); R(hx - 1, hy, 1, 5, c); R(hx + 12, hy, 1, 5, c); R(hx - 1, hy + 2, 14, 2, L.band || '#cf3420'); R(hx + 13, hy + 3, 2, 1, L.band || '#cf3420'); R(hx + 14, hy + 4, 1, 2, L.band || '#cf3420'); break;
+      case 'beret': R(hx - 1, hy + 1, 1, 5, c); R(hx + 12, hy + 1, 1, 5, c); R(hx - 3, hy - 2, 16, 4, L.hatC || '#1a1814'); R(hx - 1, hy - 3, 11, 1, L.hatC || '#1a1814'); R(hx + 4, hy - 5, 2, 2, L.hatC || '#1a1814'); break;
+      case 'combover': R(hx - 1, hy + 3, 1, 5, c); R(hx + 12, hy + 3, 1, 5, c); R(hx + 3, hy + 1, 4, 1, 'rgba(255,255,255,.45)'); R(hx - 1, hy - 1, 13, 1, c); R(hx + 1, hy, 2, 1, c); R(hx + 5, hy, 2, 1, c); R(hx + 9, hy, 2, 1, c); break;
       case 'helmet': R(hx - 2, hy - 3, 16, 7, c); R(hx - 2, hy + 3, 16, 1, '#333'); R(hx + 2, hy - 2, 4, 1, 'rgba(255,255,255,.4)'); break;
       default: R(hx, hy - 1, 12, 4, c); R(hx - 1, hy, 1, 5, c); R(hx + 12, hy, 1, 5, c);
     }
@@ -122,6 +139,7 @@ const Cine = (() => {
     const e = (x) => {
       if (f === 'h'){ R(x, ey, 2, 1, INK); R(x - 1, ey + 1, 1, 1, INK); R(x + 2, ey + 1, 1, 1, INK); }
       else if (f === 'z' || f === 'c'){ R(x, ey + 1, 2, 1, INK); }
+      else if (f === 'd'){ R(x - 1, ey + 1, 1, 1, INK); R(x, ey + 2, 2, 1, INK); R(x + 2, ey + 1, 1, 1, INK); }
       else if (f === 'm'){ R(x, ey + 1, 2, 1, INK); R(x - 1, ey, 4, 1, INK); }
       else if (f === 's'){ R(x - 1, ey - 1, 4, 4, '#fff'); R(x, ey, 2, 2, INK); }
       else R(x, ey, 2, 2, INK);
@@ -139,13 +157,17 @@ const Cine = (() => {
     else if (f === 'c'){ R(mx, my + 1, 2, 1, MOUTH); R(mx + 2, my, 1, 1, MOUTH); R(mx + 3, my + 1, 2, 1, MOUTH); }
     else if (f === 'm'){ R(mx + 2, my + 1, 3, 1, MOUTH); R(mx + 4, my, 1, 1, MOUTH); }
     else if (f === 'w'){ R(mx + 1, my + 1, 3, 1, MOUTH); }
+    else if (f === 'd'){ R(mx + 1, my + 1, 1, 1, MOUTH); R(mx + 2, my + 2, 2, 1, MOUTH); R(mx + 4, my + 1, 1, 1, MOUTH); }
     else R(mx + 1, my + 1, 3, 1, MOUTH);
   }
   const clamp01 = v => v < 0 ? 0 : v > 1 ? 1 : v;
 
   /* ---------- 소품 ---------- */
   function drawProp(a){
-    const x = Math.round(a.x), y = Math.round(a.y);
+    if (a.hide) return;
+    let px = a.x;
+    if (a.walk){ const q = clamp01((now - a.walk.t0) / a.walk.dur); px = a.walk.x0 + (a.walk.x1 - a.walk.x0) * q; if (q >= 1){ a.x = a.walk.x1; a.walk = null; } }
+    const x = Math.round(px), y = Math.round(a.y);
     switch (a.prop){
       case 'laptop': R(x - 8, y - 7, 16, 7, '#3b3833'); R(x - 7, y - 6, 14, 5, '#6cc4ea'); R(x - 10, y, 20, 2, '#8a8f96'); break;
       case 'box': R(x - 9, y - 10, 18, 10, '#c99d63'); R(x - 9, y - 10, 18, 2, '#9b7448'); R(x - 2, y - 8, 4, 3, '#e8e2d6'); break;
@@ -155,12 +177,21 @@ const Cine = (() => {
       case 'check': R(x - 10, y - 6, 20, 8, '#f4efe4'); frame(x - 10, y - 6, 20, 8, '#13805a'); R(x - 7, y - 3, 8, 1, '#13805a'); R(x + 3, y - 3, 4, 2, '#cf3420'); break;
       case 'phone': R(x - 2, y - 6, 5, 8, '#1a1814'); R(x - 1, y - 5, 3, 5, '#6cc4ea'); break;
       case 'flag': R(x, y - 30, 1, 30, '#5b4f40'); R(x + 1, y - 30, 14, 9, a.c || '#cf3420'); break;
-      case 'car': R(x - 20, y - 9, 40, 7, '#cf3420'); R(x - 12, y - 14, 20, 6, '#cf3420'); R(x - 10, y - 13, 7, 4, '#9fd2ee'); R(x - 1, y - 13, 7, 4, '#9fd2ee'); R(x - 15, y - 3, 6, 4, '#151515'); R(x + 9, y - 3, 6, 4, '#151515'); break;
+      case 'car': R(x - 20, y - 9, 40, 7, a.c || '#cf3420'); R(x - 12, y - 14, 20, 6, a.c || '#cf3420'); R(x - 10, y - 13, 7, 4, '#9fd2ee'); R(x - 1, y - 13, 7, 4, '#9fd2ee'); R(x - 15, y - 3, 6, 4, '#151515'); R(x + 9, y - 3, 6, 4, '#151515'); break;
       case 'bag': R(x - 6, y - 10, 12, 10, '#2f6fc4'); R(x - 3, y - 12, 6, 2, '#1a1814'); R(x - 6, y - 5, 12, 1, '#1a1814'); break;
       case 'mic': R(x - 1, y - 18, 2, 18, '#3b3833'); R(x - 2, y - 21, 4, 4, '#151515'); break;
       case 'board': R(x - 22, y - 30, 44, 26, '#f4f2ec'); frame(x - 22, y - 30, 44, 26, '#7e786c'); R(x - 2, y - 4, 4, 4, '#7e786c'); break;
       case 'tv': R(x - 30, y - 40, 60, 36, '#1a1814'); R(x - 27, y - 37, 54, 30, '#24324c'); R(x - 27, y - 15, 54, 8, '#cf3420'); break;
       case 'screen': R(x - 34, y - 40, 68, 34, '#1a1814'); R(x - 32, y - 38, 64, 30, a.c || '#2f6fc4'); break;
+      case 'shaker': R(x - 3, y - 12, 6, 12, '#f4efe4'); R(x - 3, y - 14, 6, 2, '#13805a'); R(x - 1, y - 16, 2, 2, '#13805a'); R(x - 2, y - 8, 4, 4, '#8a5a2b'); break;
+      case 'ramen': R(x - 7, y - 5, 14, 5, '#cf3420'); R(x - 6, y - 7, 12, 2, '#f1dc9a'); R(x - 2, y - 6, 4, 1, '#f4efe4'); R(x + 2, y - 14, 1, 8, '#9b7448'); R(x + 4, y - 14, 1, 8, '#9b7448'); break;
+      case 'book': R(x - 6, y - 8, 12, 8, a.c || '#7c3f9c'); R(x - 1, y - 8, 2, 8, '#e4dac3'); R(x - 5, y - 6, 3, 1, '#ffd56a'); break;
+      case 'folder': R(x - 7, y - 10, 14, 10, '#4c5c6e'); R(x - 5, y - 8, 10, 6, '#f4f2ec'); R(x - 4, y - 7, 6, 1, '#7e786c'); R(x - 4, y - 5, 8, 1, '#7e786c'); R(x - 2, y - 11, 4, 2, '#8a8f96'); break;
+      case 'dumbbell': R(x - 9, y - 7, 3, 7, '#26272b'); R(x + 6, y - 7, 3, 7, '#26272b'); R(x - 6, y - 5, 12, 2, '#8a8f96'); break;
+      case 'flower': R(x, y - 10, 1, 10, '#13805a'); R(x + 1, y - 6, 2, 1, '#13805a'); R(x - 2, y - 14, 5, 4, a.c || '#c63d6c'); R(x, y - 13, 1, 2, '#ffd56a'); break;
+      case 'wreath': { R(x - 8, y - 8, 1, 8, '#5b4f40'); R(x + 7, y - 8, 1, 8, '#5b4f40'); R(x - 8, y - 9, 16, 1, '#5b4f40');
+        for (let i = 0; i < 12; i++){ const t = i / 12 * Math.PI * 2; R(x + Math.cos(t) * 9 - 2, y - 24 + Math.sin(t) * 9 - 2, 4, 4, i % 2 ? (a.c || '#f4efe4') : (a.c2 || '#ffd56a')); }
+        R(x - 6, y - 21, 2, 13, a.r || '#f4efe4'); R(x + 4, y - 21, 2, 13, a.r || '#f4efe4'); break; }
       case 'cake': R(x - 8, y - 7, 16, 7, '#f4efe4'); R(x - 8, y - 9, 16, 2, '#c63d6c'); R(x - 1, y - 13, 2, 4, '#c4870a'); break;
     }
   }
@@ -195,7 +226,7 @@ const Cine = (() => {
 
   /* ---------- 입자 ---------- */
   function burst(kind, o){
-    o = o || {}; const n = o.n || 40, P = S.parts;
+    o = o || {}; const n = o.n || (kind === 'sweat' ? 14 : 40), P = S.parts;
     for (let i = 0; i < n; i++){
       const rr = Math.random;
       if (kind === 'confetti') P.push({k:'sq', x:rr() * W, y:-rr() * 60, vx:(rr() - .5) * .6, vy:.6 + rr() * .9, c:['#cf3420', '#1f5fae', '#c4870a', '#13805a', '#c63d6c'][i % 5], s:2, life:260});
@@ -204,6 +235,9 @@ const Cine = (() => {
       else if (kind === 'rain') P.push({k:'sq', x:rr() * W, y:rr() * H, vx:-.6, vy:4, c:'rgba(160,190,230,.7)', s:1, h:4, life:9999, loop:1});
       else if (kind === 'sparks') P.push({k:'sq', x:o.x || 120, y:o.y || 60, vx:(rr() - .5) * 5, vy:-rr() * 4, g:.2, c:i % 2 ? '#ffd56a' : '#e2682b', s:2, life:50});
       else if (kind === 'stars') P.push({k:'sq', x:(o.x || 120) + (rr() - .5) * 60, y:(o.y || 40) + (rr() - .5) * 30, vx:0, vy:-.2, c:'#ffd56a', s:2, life:60 + rr() * 60, tw:1});
+      else if (kind === 'petals') P.push({k:'sq', x:rr() * W - 20, y:-rr() * 70, vx:.35 + rr() * .4, vy:.35 + rr() * .5, c:i % 2 ? '#e98aa8' : '#f4c2d2', s:2, life:320});
+      else if (kind === 'gold') P.push({k:'sq', x:rr() * W, y:-rr() * 70, vx:(rr() - .5) * .5, vy:.5 + rr() * .7, c:i % 3 ? '#e8b923' : '#fff1a8', s:2, life:280, tw:1});
+      else if (kind === 'sweat') P.push({k:'sq', x:(o.x || 120) + (rr() - .5) * 14, y:(o.y || 80), vx:(rr() - .5) * 2.4, vy:-1 - rr() * 1.6, g:.13, c:TEAR, s:2, h:3, life:70});
       else if (kind === 'excel') P.push({k:'sq', x:(o.x || 120) + (rr() - .5) * 10, y:(o.y || 80), vx:(rr() - .5) * 6, vy:-3 - rr() * 3, g:.15, c:i % 3 ? '#f4f2ec' : '#1fa06b', s:5, h:4, life:180});
     }
   }
@@ -277,6 +311,14 @@ const Cine = (() => {
     if (typeof Sound !== 'undefined') Sound.play('stamp');
     S.shake = now + 220;
   }
+  /* 인물 소개 이름표: 색 띠 위에 큰 이름 · 별명 · 소속 */
+  function intro(name, sub, col, org){
+    const t = el.querySelector('.cine-intro');
+    if (!name){ t.classList.remove('on'); return; }
+    t.style.setProperty('--ic', col || '#cf3420');
+    t.innerHTML = `<i></i><small>${esc(sub || '')}</small><b>${esc(name)}</b>${org ? `<em>${esc(org)}</em>` : ''}`;
+    void t.offsetWidth; t.classList.add('on');
+  }
   function title(a, b){ const t = el.querySelector('.cine-title'); t.innerHTML = a ? `<b>${esc(a)}</b>${b ? `<small>${esc(b)}</small>` : ''}` : ''; t.classList.toggle('on', !!a); }
   async function step(st){
     if (st.clear){ S.actors = {}; S.parts = []; S.dark = 0; S.zoom = null; }
@@ -292,6 +334,7 @@ const Cine = (() => {
     if (st.zoom !== undefined) S.zoom = st.zoom ? Object.assign({t0:now, dur:(st.zoom.t || 500) / speed}, st.zoom) : null;
     if (st.sfx && typeof Sound !== 'undefined') Sound.play(st.sfx);
     if (st.title !== undefined) title(...[].concat(st.title || []));
+    if (st.intro !== undefined) intro(...[].concat(st.intro || []));
     if (st.stamp) stamp(st.stamp, st.tone, st.big);
     if (st.unstamp){ const s = el.querySelector('.cine-stamp'); s.className = 'cine-stamp'; }
     if (st.say) await say(st.say[0], st.say[1], st);
@@ -305,7 +348,7 @@ const Cine = (() => {
     if (el && el.isConnected){ el.dataset.kind = o.kind || 'clip'; return el; }
     playId++;
     el = document.createElement('div'); el.className = 'cine'; el.dataset.kind = o.kind || 'clip';
-    el.innerHTML = `<div class="cine-wrap"><div class="cine-stage"><canvas width="${W}" height="${H}"></canvas><div class="cine-title"></div><div class="cine-stamp"></div><div class="cine-hud"></div></div>
+    el.innerHTML = `<div class="cine-wrap"><div class="cine-stage"><canvas width="${W}" height="${H}"></canvas><div class="cine-title"></div><div class="cine-intro"></div><div class="cine-stamp"></div><div class="cine-hud"></div></div>
       <div class="cine-box" hidden><span class="who"></span><p class="say"></p></div><div class="cine-panel"></div>
       <div class="cine-ctl"><span class="tap">탭하면 빨리 넘어갑니다</span><button class="btn sm ghost" data-cine="skip">건너뛰기 ▶▶</button></div></div>`;
     document.body.appendChild(el);
@@ -344,9 +387,19 @@ const Cine = (() => {
     if (!e.target.closest('button')) tap();
   });
   function key(k){ if (k === 'Escape') skip(); else if (k === ' ' || k === 'Enter') tap(); }
+  /* 초상화 — 지면의 작은 캔버스에 인물을 그린다 (canvas[data-portrait]) */
+  function portrait(cv, who, o){
+    o = o || {};
+    const g0 = g, n0 = now;
+    g = cv.getContext('2d'); g.imageSmoothingEnabled = false; now = 0;
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height);
+    drawActor({look:look(who, o.name), x:cv.width / 2, y:cv.height + 9, dir:o.dir || 1, face:o.face, ph:0});
+    g = g0; now = n0;
+  }
+  function portraits(root){ for (const cv of (root || document).querySelectorAll('canvas[data-portrait]')) portrait(cv, cv.dataset.portrait, {face:cv.dataset.face || ''}); }
   /* 설정: all · key · off */
   const allows = level => mode === 'all' || (mode === 'key' && level === 'key');
   function setMode(m){ mode = m; localStorage.setItem('founder.cine', m); }
-  return {play, open, close, step, stamp, title, say, allows, setMode, get mode(){ return mode; }, hooks, key, skip,
+  return {play, open, close, step, stamp, title, say, portrait, portraits, allows, setMode, get mode(){ return mode; }, hooks, key, skip,
     get el(){ return el; }, get scene(){ return S; }, look, W, H, GROUND};
 })();

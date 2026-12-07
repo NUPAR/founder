@@ -54,6 +54,7 @@ class Company {
     this.partyCooldown = 0; this.awards = 0; this.lastEvents = {};
     this.peak = {mrr:0, headcount:1, customers:3, val:0};
     this.targets = []; this.targetsPeriod = -1;
+    this.cards = []; this.cardLog = []; this.cardN = 0; this.cardLast = 0; this.nem = null;   // 경영 원칙 카드 · 숙적
   }
   /* 저장되지 않는 값: 시드로 다시 만드는 세계 · 계산 캐시 */
   static hidden(c){
@@ -84,7 +85,7 @@ class Company {
     const cf = this.cofounder;
     let n = 0; for (const k in this.done) n++;
     let x = 0; for (const k in this.execs) x++;
-    const key = this.month + '|' + n + '|' + this.mods.length + '|' + x + '|' + (cf && !cf.left && cf.out <= 0 ? 1 : 0) + '|' + this.bonus.tam + '|' + this.bonus.dev;
+    const key = this.month + '|' + n + '|' + this.mods.length + '|' + x + '|' + (cf && !cf.left && cf.out <= 0 ? 1 : 0) + '|' + this.bonus.tam + '|' + this.bonus.dev + '|' + (this.cards || []).join(',');
     if (this._ek === key) return this._ec;
     const e = this._effects();
     this._ek = key; this._ec = e;
@@ -97,6 +98,7 @@ class Company {
       csEff:1, opsBonus:0, designMult:1, decay:1, multBonus:1, outage:1, raiseFast:false, boardCalm:false, licensed:false,
       certified:false, fraudShield:false, gachaSafe:false, aiReady:false, pmfAdd:0};
     for (const id in this.done){ const p = PROJ[id]; if (p && p.apply) p.apply(e); }
+    cardEffects(this, e);
     const X = this.execs;
     if (X.cto){ e.devMult *= 1.3; e.debtGen *= 0.7; }
     if (X.cpo){ e.conv *= 1.1; e.pmfAdd += 8; }
@@ -141,6 +143,7 @@ class Company {
     p *= this.salaryLevel;
     for (const k in this.execs) p += EXECS[k].salary;
     for (const t of this.talents) p += t.salary;
+    p *= cardFx(this).pay;
     const fs = FOUNDER_SALARY[this.founder.salary].v;
     p += fs; if (this.cofActive) p += fs;
     return p;
@@ -167,9 +170,9 @@ class Company {
   hireCapacity(){
     const tf = this.tfx();
     return Math.max(0, 2 + this.staff.ops * 2 + Math.floor(this.brand / 15) + (this.execs.coo ? 5 : 0) + (this.roundIdx >= 2 ? 3 : 0)
-      + Math.floor(this.founder.rep / 25) + tf.hire - this.hiredThisMonth);
+      + Math.floor(this.founder.rep / 25) + tf.hire + cardFx(this).hire - this.hiredThisMonth);
   }
-  burnEstimate(){ return -(this.payroll() * 1.1 + OFFICES[this.office].rent + 3e6 + this.totalSpend()); }
+  burnEstimate(){ const f = cardFx(this); return -(this.payroll() * 1.1 + OFFICES[this.office].rent * f.rent + 3e6 * f.other + f.fixed + this.totalSpend()); }
   runway(){
     const net = this.last ? this.last.net : this.burnEstimate();
     if (net >= 0) return Infinity;
@@ -292,7 +295,7 @@ class Company {
     let newC = 0; for (const k in chan){ chan[k] = Math.max(0, chan[k]); newC += chan[k]; }
     newC = Math.round(newC);
     this.brand = clamp(this.brand + this.budgets.pr / I.prCost * mEff * (1 - this.brand / 110)
-      + this.eff('mkt', tf) * 0.25 * prod * (1 - this.brand / 110) + (this.quality > 70 ? 0.3 : 0) + tf.brand - this.brand * 0.025, 0, 100);
+      + this.eff('mkt', tf) * 0.25 * prod * (1 - this.brand / 110) + (this.quality > 70 ? 0.3 : 0) + tf.brand + cardFx(this).brand - this.brand * 0.025, 0, 100);
 
     // 이탈
     const needCS = this.customers / (I.csCap * e.csEff);
@@ -316,9 +319,10 @@ class Company {
     const unit = I.unitCost * e.unitCost * (1 - Math.min(0.3, DM.log10(this.customers + 1) * 0.035));
     const cogs = this.customers * unit, gross = revenue - fees - cogs;
     const payroll = this.payroll() * 1.1, hc = this.headcount;
-    const welfare = hc * [0, 3e5, 8e5][this.welfare], other = 3e6 + hc * 4e5, rent = OFFICES[this.office].rent;
+    const CF = cardFx(this);
+    const welfare = hc * [0, 3e5, 8e5][this.welfare], other = (3e6 + hc * 4e5) * CF.other + CF.fixed, rent = OFFICES[this.office].rent * CF.rent;
     const ebitda = gross - payroll - welfare - other - rent - spendTot;
-    let interest = 0; for (const l of LOANS) interest += this.loans[l.id] * l.rate * (W.rates ? 1.3 : 1) / 12;
+    let interest = 0; for (const l of LOANS) interest += this.loans[l.id] * l.rate * (W.rates ? 1.3 : 1) * (l.id === 'policy' ? 1 : CF.loanRate) / 12;
     const pretax = ebitda - interest; let tax = 0;
     if (pretax > 0){ const use = Math.min(this.lossCarry, pretax); this.lossCarry -= use; tax = (pretax - use) * 0.2; }
     else this.lossCarry += -pretax;
@@ -411,9 +415,10 @@ function makeOffers(c){
   let val = Math.max(c.valuation(), R.floor) * boardTrust(c) * (c.execs.cfo ? 1.15 : 1) * BACKGROUNDS[c.bg].val
     * (1 + (c.founder.rep - 40) / 400) * (c.founder.netBoost ? 1.05 : 1);
   if (g < R.growth) val *= 0.8;
+  val *= cardFx(c).valOffer;
   let n = 1 + (g >= R.growth ? 1 : 0) + (c.quality > 55 ? 1 : 0) + (W.climate > 1.1 ? 1 : 0) - (W.climate < 0.8 ? 1 : 0)
     - (c.investorSeats() && c.board.conf < 35 ? 1 : 0) + (c.founder.netBoost ? 1 : 0);
-  n = clamp(n, 0, 3); if (c.mrr < R.mrr) n = 0;
+  n = clamp(clamp(n, 0, 3) + cardFx(c).offers, 0, 3); if (c.mrr < R.mrr) n = 0;
   c.founder.netBoost = 0;
   const types = shuffle(r, ['clean', 'lead', 'structured']);
   const vcs = shuffle(r, VCS.slice());
@@ -428,7 +433,7 @@ function makeOffers(c){
 }
 function acceptOffer(c, o){
   const R = ROUNDS[c.roundIdx];
-  c.topUpPool(R.pool);
+  c.topUpPool(R.pool + cardFx(c).pool);
   c.issue(o.vc, R.name, o.pre, o.amount, o.pref, o.board, o.style);
   c.rounds.push({name:R.name, month:c.month, pre:o.pre, amount:o.amount, vc:o.vc, pref:o.pref, style:o.style});
   c.log(`${R.name} ${won(o.amount)}@${won(o.pre)}`, true);

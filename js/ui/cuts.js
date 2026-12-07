@@ -32,7 +32,8 @@ const Cuts = (() => {
       {fx:'money', sfx:'money'}, {set:{f:{face:'h'}}, anim:{id:'f', a:'jump', t:600}, wait:600},
       {stamp:r.name === '엔젤' ? '첫 투자' : r.name + ' 유치', tone:'blue', big:true, wait:1400}];
   }
-  function ending(c){
+  function ending(c){ const s = ending0(c), t = nemCameo(c); return t ? s.concat(t) : s; }
+  function ending0(c){
     const o = c.over, cf = CF(c, 30);
     if (o.kind === 'ipo') return [{bg:'exchange'}, add([{id:'bell', prop:'bell', x:120, y:100}, F(c, 96, {y:122}), cf && Object.assign(cf, {x:150, y:124}), E('emp1', 180, {y:126}), E('emp2', 60, {y:126})]),
       {title:[`${c.name} 상장`, `창업 ${o.month}개월`], wait:1300}, {title:null},
@@ -57,6 +58,81 @@ const Cuts = (() => {
     return [{bg:'rooftop'}, add([F(c, 120, {y:118, face:'h'}), cf && Object.assign(cf, {x:150}), E('emp1', 90), E('emp2', 180), E('emp3', 60)]),
       {cap:'10년. 우리는 아직 여기 있다.'}, {set:{emp1:{pose:'cheer', face:'h'}, emp2:{pose:'cheer', face:'h'}, emp3:{face:'h'}}, fx:'stars', at:{x:120, y:40}, wait:900},
       {say:['f', '다들… 고생 많았어. 내일도 출근하자.']}, {stamp:'10년', tone:'blue', big:true, wait:1400}];
+  }
+
+  /* ---------- 숙적 ---------- */
+  const NA = {
+    flex:{bg:'street', col:'#c4870a', prop:'car', fx:'gold', gag:'spin', react:['…네?', '(물이 안 나오면 그냥 조각상 아닌가.)']},
+    grind:{bg:'rooftop', col:'#13805a', prop:'shaker', fx:'sweat', gag:'pump', react:['(…나는 방금 일어났는데.)', '(…초코 맛이면 마실게.)']},
+    poet:{bg:'night', col:'#7c3f9c', prop:'flower', fx:'petals', gag:'dance', react:['…네?', '(그건 장애 공지로 올려야 하는 거 아닌가.)']},
+    boss:{bg:'office', col:'#8a5a2b', prop:'folder', fx:'papers', gag:'slam', react:['(…부장님?! 회사 그만두셨어요?)', '(손으로 어떻게 돌려요…)']},
+  };
+  const N = (c, x, o) => Object.assign({id:'n', who:'nem_' + c.nem.arch, name:c.nem.name, x:x == null ? 160 : x}, o || {});
+  const NP = (c, x, o) => { const a = NA[c.nem.arch]; return Object.assign({id:'np', prop:a.prop, x, y:a.prop === 'car' ? 118 : 100, layer:'front', c:a.prop === 'car' ? '#c4870a' : undefined}, o || {}); };
+  const gagFx = (c, x, y) => { const a = NA[c.nem.arch]; return {fx:a.fx, at:{x, y}}; };
+  /* 숙적이 등장하는 방식 — 성격마다 다르다 */
+  function nemEntrance(c){
+    const k = c.nem.arch;
+    if (k === 'flex') return [add([{id:'np', prop:'car', c:'#c4870a', x:320, y:118}, N(c, 175, {hide:true, dir:-1})]), {move:{id:'np', x:190, t:1000}, sfx:'move', wait:1050},
+      {set:{n:{hide:false}}, fx:'gold', wait:300}, {anim:{id:'n', a:'spin', t:900}, wait:900}];
+    if (k === 'grind') return [add([N(c, 270, {dir:-1}), {id:'np', prop:'shaker', x:184, y:102, layer:'front', hide:true}]), {move:{id:'n', x:170, t:600}, wait:650},
+      {anim:{id:'n', a:'pump', t:1100}, fx:'sweat', at:{x:170, y:84}, wait:1100}, {set:{np:{hide:false}}}];
+    if (k === 'poet') return [{dark:0.15}, {fx:'petals'}, add([N(c, 270, {dir:-1}), {id:'np', prop:'flower', x:282, y:98, layer:'front'}]), {move:[{id:'n', x:165, t:2000}, {id:'np', x:177, t:2000}], wait:2050},
+      {anim:{id:'n', a:'dance', t:900}, wait:900}];
+    return [add([N(c, 270, {dir:-1}), {id:'np', prop:'folder', x:282, y:104, layer:'front'}]), {sfx:'door', wait:300}, {move:[{id:'n', x:165, t:1300}, {id:'np', x:153, t:1300}], wait:1350},
+      {anim:{id:'n', a:'slam', t:700}, fx:'papers', at:{x:150, y:100}, wait:800}];
+  }
+  /* 숙적의 순간: intro · raise · distress · overtake · overtaken · down:<fate> · back */
+  function nem(c, key){
+    const Nm = c.nem; if (!Nm) return null;
+    const A = NEM_ARCH[Nm.arch], S = NA[Nm.arch], rv = nemRv(c), [k, fate] = key.split(':');
+    if (!rv) return null;
+    const line = i => nemLine(c, k, i);
+    if (k === 'intro' && Nm.gen < 2) return {id:'nem:intro:' + Nm.arch, level:'key', script:[{bg:S.bg}, add([F(c, 60, {face:'n'})]), ...nemEntrance(c),
+      {set:{n:{dir:-1}}, zoom:{x:165, y:101, s:2, t:350}, intro:[Nm.name, A.title, S.col, `${rv.name} 대표`], sfx:'slam', shake:200, wait:2000}, {intro:null, zoom:null},
+      {say:['n', line(0)]}, {set:{f:{face:'s', mark:'?'}}, say:['f', S.react[0]]}, {set:{f:{mark:''}}},
+      {say:['n', line(1)]}, {set:{f:{face:'w'}}, say:['f', S.react[1]]},
+      {stamp:'숙적 등장', tone:'red', big:true, wait:1200}]};
+    if (k === 'intro') return {id:'nem:intro2', level:'all', script:[{bg:'press'}, add([N(c, 120, {face:'h'}), {id:'m', prop:'mic', x:138, y:118, layer:'front'}]), {fx:'flash'}, {anim:{id:'n', a:S.gag === 'slam' ? 'nod' : S.gag, t:900}, wait:900},
+      {say:['n', `「${rv.name}」, 오늘 정식 출시합니다. 이번엔 진짜예요.`]}, {title:[`${rv.name} 출시`, '숙적의 새 회사'], wait:1100}, {title:null}]};
+    if (k === 'back') return {id:'nem:back', level:'key', script:[{bg:'night'}, add([F(c, 60, {y:108, face:'z'}), {id:'lap', prop:'laptop', x:60, y:96, layer:'front'}]), {dark:0.45}, {cap:'숙적이 사라지고 1년. 평화로운 밤이었다.'},
+      {sfx:'door', wait:400}, {dark:0}, add([N(c, 175, {dir:-1, face:'h'})]), {anim:{id:'n', a:'jump', t:500}, ...gagFx(c, 175, 70), shake:250, wait:500}, {set:{f:{face:'s', mark:'!'}}, anim:{id:'f', a:'jump', t:400}},
+      {zoom:{x:175, y:101, s:2, t:350}, intro:[Nm.name, A.title + ' · 다시', S.col, `${rv.name} 대표`], sfx:'slam', wait:1900}, {intro:null, zoom:null, set:{f:{mark:''}}},
+      {say:['n', line(0)]}, {set:{f:{face:'w'}}, say:['f', '(…또?)']}, {stamp:'숙적 귀환', tone:'red', big:true, wait:1200}]};
+    if (k === 'raise') return {id:'nem:raise', level:'all', script:[{bg:'press'}, add([N(c, 120, {face:'h'}), {id:'m', prop:'mic', x:138, y:118, layer:'front'}]), {fx:Nm.arch === 'flex' ? 'gold' : 'money', sfx:'money'}, {fx:'flash'},
+      {say:['n', line()]}, {title:[`${rv.name} 투자 유치`, `숙적 ${Nm.name}`], wait:1000}, {title:null}]};
+    if (k === 'distress') return {id:'nem:distress', level:'all', script:[{bg:'street'}, {fx:'rain'}, add([N(c, 120, {face:'w', sweat:1}), {id:'ph', prop:'phone', x:132, y:100, layer:'front'}]),
+      {say:['n', line()]}, {set:{n:{face:'c'}}, title:['숙적의 자금난', rv.name], wait:1000}, {title:null}]};
+    if (k === 'overtake') return {id:'nem:overtake', level:'all', script:[{bg:'office'}, add([F(c, 80, {face:'h'}), E('emp1', 50, {face:'h'}), N(c, 190, {dir:-1, face:'s'})]),
+      {fx:'confetti', sfx:'confetti'}, {anim:[{id:'f', a:'jump', t:500}, {id:'emp1', a:'cheer', t:1000}], wait:500},
+      {say:['n', line()]}, {anim:{id:'n', a:'fall', t:800}, wait:700}, {stamp:'역전', tone:'blue', big:true, wait:1100}]};
+    if (k === 'overtaken') return {id:'nem:overtaken', level:'all', script:[{bg:S.bg}, add([N(c, 150, {dir:-1, face:'h'}), F(c, 60, {face:'s'})]),
+      {anim:{id:'n', a:S.gag === 'slam' ? 'cheer' : S.gag, t:1100}, ...gagFx(c, 150, 70), wait:900},
+      {say:['n', line()]}, {set:{f:{face:'a'}}, anim:{id:'f', a:'shake', t:700}, wait:600}, {stamp:'추월당함', tone:'red', big:true, wait:1100}]};
+    if (k === 'down'){
+      const gag = A.down[fate] || A.down.bankrupt;
+      let first;
+      if (fate === 'acquired') first = [{bg:'boardroom'}, add([{id:'b', who:'raider', name:rv.by || '대기업', x:160, y:104, layer:'back', face:'m'}, N(c, 80, {y:126, face:'w'})]),
+        {say:['b', '로고는 내일 내리세요. 사람은… 필요한 만큼만 데려가겠습니다.']}, {anim:{id:'n', a:'bow', t:900}, wait:800}];
+      else if (fate === 'ours') first = [{bg:'boardroom'}, add([F(c, 150, {y:104, layer:'back', face:'h'}), N(c, 80, {y:126, face:'w'})]),
+        {say:['n', '…잘 부탁드립니다. 대표님.']}, {anim:{id:'n', a:'bow', t:900}, set:{f:{face:'m'}}, wait:800}];
+      else if (fate === 'withdraw') first = [{bg:'street'}, add([N(c, 120, {face:'c'}), {id:'bg1', prop:'bag', x:132, y:118}]),
+        {cap:`${rv.name}, 사업 철수.`}, {move:[{id:'n', x:280, t:1800}, {id:'bg1', x:292, t:1800}], wait:1600}];
+      else first = [{bg:'street'}, {fx:'rain'}, add([N(c, 260, {face:'c', dir:-1}), {id:'bx', prop:'box', x:272, y:110, layer:'front'}]),
+        {move:[{id:'n', x:110, t:2000}, {id:'bx', x:98, t:2000}], wait:2000}, {cap:`${rv.name}, 서비스 종료.`}];
+      return {id:'nem:down:' + fate, level:'key', script:[...first, {clear:true, bg:'blank'}, add([N(c, 120, {face:'h'}), fate === 'bankrupt' && Nm.arch === 'flex' ? {id:'np', prop:'chicken', x:146, y:110, layer:'front'} : NP(c, 146, {y:110})]),
+        {anim:{id:'n', a:S.gag === 'slam' ? 'nod' : S.gag, t:1000}, ...gagFx(c, 120, 70)}, {title:['그 후, 숙적은', Nm.name], wait:900}, {title:null}, {cap:gag},
+        {stamp:fate === 'acquired' ? '숙적 퇴장' : '숙적 격파', tone:'gold', big:true, wait:1200}]};
+    }
+    return null;
+  }
+  /* 엔딩 끝: 숙적의 한마디 */
+  function nemCameo(c){
+    const Nm = c.nem, o = c.over; if (!Nm || !(Nm.met || Nm.comps.length)) return null;
+    const A = NEM_ARCH[Nm.arch], L = A.lines[o.kind]; if (!L) return null;
+    const wreath = o.kind === 'ipo' || o.kind === 'bankrupt' || o.kind === 'time';
+    return [{clear:true, bg:'night'}, {unstamp:true}, add([N(c, 110, {face:o.kind === 'bankrupt' || o.kind === 'ousted' ? 'n' : 'w'}), wreath && {id:'wr', prop:'wreath', x:170, y:118, c:o.kind === 'bankrupt' ? '#f4efe4' : '#c63d6c', c2:o.kind === 'bankrupt' ? '#d9d3b8' : '#ffd56a', r:o.kind === 'bankrupt' ? '#1a1814' : '#cf3420'}]),
+      {cap:`그 시각, 숙적 ${Nm.name}.`}, {say:['n', L[0]]}];
   }
 
   /* ---------- 이벤트 짤 (3~5초) ---------- */
@@ -94,6 +170,11 @@ const Cuts = (() => {
     ceoVote:c => [{bg:'boardroom'}, {dark:0.35}, add([{id:'d1', who:'profit', name:'이사', x:80, y:104, layer:'back', face:'m'}, {id:'d2', who:'growth', name:'이사', x:120, y:104, layer:'back', face:'m'}, {id:'d3', who:'raider', name:'이사', x:160, y:104, layer:'back', face:'m'}, F(c, 40, {y:126, face:'s'})]),
       {cap:'임시 이사회. 안건은 하나다. 「전문 경영인 선임의 건」', hold:1200}, {shake:300, sfx:'slam', wait:600}],
     phishing:c => CAT_CLIP.ops(c, {}), hackathon:c => CAT_CLIP.growth(c, {tone:'good'}),
+    nmTaunt:c => [{bg:'night'}, add([F(c, 60, {y:108, face:'n'}), {id:'ph', prop:'phone', x:74, y:98, layer:'front'}, N(c, 175, {dir:-1, face:'m'}), {id:'ph2', prop:'phone', x:163, y:100, layer:'front'}]),
+      {set:{n:{talk:true}}, sfx:'type', wait:700}, {set:{n:{talk:false}}, sfx:'notice', wait:300}, {set:{f:{face:'a'}}, anim:{id:'f', a:'shake', t:800}, wait:900}],
+    nmExpo:c => [{bg:'hall'}, add([N(c, 150, {y:96, dir:-1}), {id:'m', prop:'mic', x:136, y:96}, F(c, 40, {y:96, face:'s'})]), {fx:'flash'}, {anim:{id:'n', a:NA[c.nem.arch].gag === 'slam' ? 'nod' : NA[c.nem.arch].gag, t:1000}, ...gagFx(c, 150, 50), wait:1000}, {set:{f:{sweat:1}}, wait:600}],
+    nmTruce:c => [{bg:'night'}, {dark:0.25}, add([{id:'gi', who:'raider', name:'대기업', x:205, scale:2.4, face:'m', layer:'back'}, N(c, 130, {dir:-1, face:'w', sweat:1}), F(c, 60, {face:'s'})]),
+      {shake:400, sfx:'slam', wait:700}, {set:{n:{pose:'point'}}, wait:900}],
   };
   /* ---------- 장편 사건 (대사가 길다) ---------- */
   const MK = {jp:'일본', sea:'동남아', us:'미국'};
@@ -125,7 +206,8 @@ const Cuts = (() => {
   };
   /* 이벤트 앞에 틀 짤: {script, id, level} 또는 null */
   function clip(c, p){
-    const ev = EV[p.id]; if (!ev || p.id === 'mtg') return null;
+    const ev = EV[p.id]; if (!ev || p.id === 'mtg' || p.id === 'card' || p.id === 'cardSwap') return null;
+    if (p.id.startsWith('nm') && !c.nem) return null;
     if (ARC_CLIP[p.id]){ const s = ARC_CLIP[p.id](c, p); return s ? {script:s, id:'arc:' + p.id, level:'key', long:true} : null; }
     const keyIds = ['ceoVote', 'brink', 'giantEntry', 'cofLeave', 'collapse'];
     const f = EV_CLIP[p.id] || CAT_CLIP[ev.cat];
@@ -137,6 +219,12 @@ const Cuts = (() => {
   const CAT_NAME_SHORT = {board:'이사회', cofounder:'공동창업자', exit:'인수 제안', founder:'창업자', growth:'성장', legal:'법무 · 규제', life:'창업자의 삶', macro:'경제', money:'자금', ops:'운영', people:'핵심 인재', product:'제품', rival:'경쟁', team:'조직'};
   /* 결정 뒤에 틀 짤 (결과에 따라) */
   function after(c, id, before){
+    if ((id === 'nmTaunt' || id === 'nmExpo') && c.nem && before){
+      const [w, l] = before.split(':').map(Number), Nm = c.nem;
+      if (Nm.wins > w){ const s = [{bg:id === 'nmExpo' ? 'hall' : 'night'}, add([N(c, 150, {dir:-1, face:'s', y:id === 'nmExpo' ? 96 : 118}), F(c, 70, {face:'h', y:id === 'nmExpo' ? 96 : 118})]), {fx:'confetti', sfx:'confetti'}, {anim:[{id:'f', a:'jump', t:500}, {id:'n', a:'fall', t:800}], wait:900}, {stamp:'완승', tone:'blue', big:true, wait:1100}]; s.lvl = 'all'; return s; }
+      if (Nm.losses > l){ const s = [{bg:id === 'nmExpo' ? 'hall' : 'night'}, add([N(c, 150, {dir:-1, face:'h', y:id === 'nmExpo' ? 96 : 118}), F(c, 70, {face:'c', y:id === 'nmExpo' ? 96 : 118})]), {anim:{id:'n', a:NA[Nm.arch].gag === 'slam' ? 'cheer' : NA[Nm.arch].gag, t:1100}, ...gagFx(c, 150, 60), sfx:'boo', wait:1100}, {stamp:id === 'nmExpo' ? '방송 사고' : '역풍', tone:'red', big:true, wait:1100}]; s.lvl = 'all'; return s; }
+      return null;
+    }
     if (id === 'gx3' && c.flags.gx){
       return c.flags.gx.ok
         ? [{bg:'rooftop'}, add([F(c, 110, {face:'h'}), {id:'fl', prop:'flag', x:140, y:100, c:'#1f5fae'}]), {fx:'confetti', sfx:'confetti'}, {anim:{id:'f', a:'jump', t:600}, wait:700}, {stamp:'진출 성공', tone:'blue', big:true, wait:1300}]
@@ -145,5 +233,5 @@ const Cuts = (() => {
     if (id === 'wb2' && c.flags.wb === 'busted') return [{bg:'press'}, add([{id:'rp', who:'reporter', name:'기자', x:170, dir:-1}, F(c, 90, {face:'c'})]), {fx:'flash'}, {wait:200}, {fx:'flash'}, {wait:200}, {fx:'flash'}, {stamp:'거짓 해명', tone:'red', big:true, wait:1200}];
     return null;
   }
-  return {start, firstMoney, ending, clip, after, F, CF, E, add};
+  return {start, firstMoney, ending, clip, after, nem, F, CF, E, add};
 })();

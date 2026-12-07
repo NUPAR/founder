@@ -403,7 +403,7 @@ function pushEvent(c, id, d){
   OUT.notices.push({id, d});
 }
 function pickEvent(c){
-  const r = RNG(c, 'ev', c.month), bad = DIFFS[c.diff].evBad;
+  const r = RNG(c, 'ev', c.month), bad = DIFFS[c.diff].evBad * cardFx(c).evBad;
   const list = [];
   for (const e of EVENTS){
     if (e.follow) continue;

@@ -6,7 +6,8 @@
    ===================================================================== */
 function newGame(o){
   const c = new Company(o);
-  initCofounder(c); initRivals(c); genTalentPool(c);
+  initCofounder(c); initRivals(c); initNemesis(c); genTalentPool(c);
+  offerCards(c, 'start');
   return c;
 }
 function hireTalent(c, t){
@@ -55,6 +56,8 @@ function endMonth(c){
   for (const n of c.last.notes) note(n.icon, n.text, n.tone);
   if (c.last.projDone) OUT.projDone = c.last.projDone.id;
   peopleMonth(c);
+  { const f = cardFx(c); c.founder.energy -= f.energy; if (f.repProfit && c.last.ebitda > 0) c.founder.rep += f.repProfit; }
+  nemMonth(c);
   checkMilestones(c);
   if (c.customers >= 10 && !c.flags.firstPaid) c.flags.firstPaid = c.month;
   const rw = c.runway();
@@ -88,6 +91,7 @@ function endMonth(c){
   if (!c.pending.some(p => p.k === 'ev') && RNG(c, 'evroll', c.month)() < 0.45){
     const id = pickEvent(c); if (id) pushEvent(c, id);
   }
+  if (c.month % 12 === 0 && c.month - c.cardLast >= 8) offerCards(c, 'year');   // 연말 워크숍: 원칙 카드
   c.clampStats();
   if (c.cash < 0 && !coverShortfall(c)){
     // 대출까지 다 쓴 날: 난이도마다 정해진 횟수만큼 「벼랑 끝」 결정을 먼저 내린다 (아니면 파산)
@@ -378,6 +382,7 @@ const ACTIONS = {
       }
       const o = p.offers[i]; if (!o) return fail('잘못된 선택');
       acceptOffer(c, o); c.pending.shift(); cue('money');
+      offerCards(c, 'round');
       story(c, 'money', `round:${R.id}:${o.amount}:${o.vc}:${o.pre}`, R.id === 'seed' || R.id === 'A' ? 2 : 1, 'good');
       return `${R.name} ${won(o.amount)} 유치 — ${o.vc}, 프리머니 ${won(o.pre)}`;
     }

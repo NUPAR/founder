@@ -780,3 +780,79 @@ table.t td.num{white-space:nowrap}
   .mcard{min-height:66px;padding:7px 8px 8px} .mcard b{font-size:12.5px}
   .cine-box{min-height:58px;padding:8px 11px 9px}
 }
+
+/* ---------- 경영 원칙 카드 ---------- */
+.pcards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:14px 0 4px}
+.pcard{position:relative;display:flex;flex-direction:column;text-align:left;font:inherit;color:var(--ink);background:var(--card);border:2px solid var(--ink);border-top:7px solid var(--cc);padding:9px 12px 0;cursor:pointer;transition:transform .12s,box-shadow .12s}
+.pcard:hover,.pcard:focus-visible{transform:translateY(-4px) rotate(-.8deg);box-shadow:5px 5px 0 var(--ink);outline:none}
+.pc-top{display:flex;justify-content:space-between;align-items:center}
+.pc-cat{font:800 11px var(--sans);letter-spacing:.12em;color:var(--cc)}
+.pcard .n{font:700 11px var(--mono);color:var(--mute)}
+.pc-name{font:900 20px/1.25 var(--serif);margin:3px 0 4px;word-break:keep-all}
+.pc-flavor{font:500 12.5px/1.5 var(--serif);color:var(--ink2);padding-bottom:8px;border-bottom:1px dashed var(--hair);word-break:keep-all;min-height:4.4em}
+.pcard ul{list-style:none;margin:0;padding:0;font-size:12.5px;line-height:1.45}
+.pcard ul li{padding-left:15px;position:relative;margin-top:3px;word-break:keep-all}
+.pc-up{margin-top:8px!important} .pc-up li{color:var(--green);font-weight:700} .pc-up li::before{content:'▲';position:absolute;left:0;font-size:10px;top:2px}
+.pc-down{margin-bottom:8px!important} .pc-down li{color:var(--red);font-weight:600} .pc-down li::before{content:'▼';position:absolute;left:0;font-size:10px;top:2px}
+.pc-combo{font:700 12px var(--sans);color:var(--mute);margin:0 0 8px;display:flex;align-items:center;gap:4px}
+.pc-combo.on{color:#93630a;background:color-mix(in srgb, var(--gold) 16%, #fff);padding:4px 6px;margin:0 -4px 8px}
+.pc-go{margin:auto -12px 0;padding:8px 12px;background:var(--ink);color:#fff;font:800 13px var(--sans);text-align:center;letter-spacing:.04em}
+.pcard:hover .pc-go,.pcard:focus-visible .pc-go{background:var(--cc)}
+.slots{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.modal .slots{padding:8px 0 0}
+.slot{--cc:var(--ink);display:inline-flex;align-items:center;gap:4px;font:700 12.5px var(--sans);padding:3px 9px;border:1.5px solid var(--cc);color:var(--cc);background:color-mix(in srgb, var(--cc) 9%, #fff);border-radius:2px;white-space:nowrap}
+.slot.empty{border-style:dashed;border-color:var(--mute);color:var(--mute);background:transparent}
+.slot.locked{border-style:dashed;border-color:var(--hair);color:var(--mute);background:transparent;font-weight:500;font-size:11.5px}
+.slot.combo{background:var(--gold);border-color:var(--gold);color:#fff}
+.principles{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--card);border:1px solid var(--hair);border-left:4px solid var(--gold);padding:8px 12px;margin:0 0 18px}
+.principles .label{font-weight:700;color:var(--ink2);white-space:nowrap}
+.principles .more{margin-left:auto;font-size:12.5px;color:var(--ink2)}
+.combo-book{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px;margin-top:10px}
+.combo-book span{border:1px dashed var(--hair);padding:6px 9px;font:800 13px var(--serif);color:var(--mute)}
+.combo-book span small{display:block;font:500 11px var(--sans);margin-top:2px}
+.combo-book span.on{border:1.5px solid var(--gold);background:color-mix(in srgb, var(--gold) 10%, #fff);color:var(--ink)}
+.combo-book span.on small{color:var(--ink2)}
+.extra.combo{position:relative}
+.combo-pair{display:flex;justify-content:center;align-items:center;gap:10px;margin-top:4px}
+.combo-pair b{font:900 22px var(--serif)}
+.combo-stamp{position:absolute;right:6px;top:62px;font:900 26px/1 var(--serif);color:var(--red);border:5px double currentColor;padding:4px 12px;background:rgba(248,243,231,.9);animation:stampin .32s .25s cubic-bezier(.2,1.5,.4,1) both;pointer-events:none}
+
+/* ---------- 숙적 ---------- */
+.nem-card{--nc:var(--red);display:grid;grid-template-columns:96px 1fr;gap:14px;align-items:start;background:var(--card);border:2px solid var(--ink);border-top:6px solid var(--nc);padding:12px 14px}
+.nem-face{width:96px;height:96px;image-rendering:pixelated;image-rendering:crisp-edges;background:color-mix(in srgb, var(--nc) 16%, var(--paper));border:1.5px solid var(--ink);display:block}
+.nem-face.q{display:grid;place-items:center;font:900 44px var(--serif);color:var(--mute);background:var(--paper2)}
+.nem-card .kicker{color:var(--nc)}
+.nem-card h3{font:900 22px/1.2 var(--serif);margin:2px 0 6px}
+.nem-card h3 small{display:block;font:600 12.5px var(--sans);color:var(--ink2);margin-top:3px}
+.nem-card .q{font:600 14.5px/1.55 var(--serif);margin:0 0 8px;word-break:keep-all}
+.nem-rec{font-size:12.5px;color:var(--ink2)}
+.after-i.nem{border-color:var(--plum)} .after-i.nem .who{color:var(--plum)}
+
+/* 인물 소개 이름표 (컷신) */
+.cine-intro{position:absolute;left:0;right:0;bottom:12%;padding:10px 7% 12px;opacity:0;pointer-events:none;isolation:isolate;color:#fff}
+.cine-intro i{position:absolute;left:-6%;right:-6%;top:0;bottom:0;z-index:-1;background:var(--ic);border-top:3px solid var(--ink);border-bottom:3px solid var(--ink);transform:skewY(-3deg)}
+.cine-intro small{display:inline-block;font:700 clamp(11px,1.6vw,14px) var(--mono);background:var(--ink);color:#fff;padding:2px 8px;letter-spacing:.06em}
+.cine-intro b{display:block;font:900 clamp(30px,6.6vw,66px)/1.05 var(--serif);text-shadow:3px 3px 0 var(--ink);margin:4px 0 2px;letter-spacing:.02em}
+.cine-intro em{font:700 clamp(11px,1.6vw,14px) var(--sans);font-style:normal;opacity:.92}
+.cine-intro.on{animation:introin .38s cubic-bezier(.2,1.3,.4,1) forwards}
+@keyframes introin{0%{opacity:0;transform:translateX(-40%)}100%{opacity:1;transform:none}}
+
+@media (max-width:600px){
+  .pcards{grid-template-columns:1fr;gap:8px}
+  .pcard{padding:7px 11px 0}
+  .pc-name{font-size:17px;margin:1px 0 2px}
+  .pc-flavor{min-height:0;font-size:12px;padding-bottom:6px}
+  .pc-go{padding:6px 12px}
+  .nem-card{grid-template-columns:72px 1fr;gap:10px;padding:10px}
+  .nem-face{width:72px;height:72px}
+  .combo-stamp{top:56px;font-size:21px}
+}
+@media (max-width:600px){
+  .cine-intro{bottom:5%;padding:5px 6% 6px}
+  .cine-intro b{font-size:clamp(20px,6.4vw,30px);text-shadow:2px 2px 0 var(--ink);margin:2px 0 0}
+  .cine-intro small,.cine-intro em{font-size:10.5px}
+  .cine-intro i{border-width:2px}
+}
+.chron-cards{margin-top:12px}
+.chron-cards .label{margin-bottom:5px}
+.chron-cards .slots{gap:5px}

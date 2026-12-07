@@ -25,7 +25,7 @@ const Chron = (() => {
       case 'glory': return t === 'm5' ? ['유니콘'] : ['이름이 알려지다', '박수 소리'];
       case 'growth': return {m1:['첫 1,000만원'], m3:['첫 흑자'], m4:['연 매출 100억'], m6:['연 매출 1,000억']}[t] || (/해외/.test(t) ? ['국경을 넘다'] : /대기업|본계약|은행|병원/.test(t) ? ['큰 계약'] : ['올라타다', '곡선이 꺾이다']);
       case 'exit': return ['팔지 않는다', '거절의 이유'];
-      case 'rival': return /가격 전쟁/.test(t) ? ['가격 전쟁'] : /대기업/.test(t) ? ['대기업이 온다'] : /문을 닫|철수|팔려/.test(t) ? ['경쟁자의 퇴장', '한 곳이 사라지다'] : /인수했다/.test(t) ? ['어제의 적'] : ['싸움', '같은 시장의 사람들'];
+      case 'rival': return /숙적/.test(t) ? (/귀환|돌아왔/.test(t) ? ['숙적의 귀환', '또 그 사람'] : /손잡/.test(t) ? ['적과의 동침'] : /맞받아|맞대결/.test(t) ? ['맞대결', '객석의 박수'] : ['숙적', '그 사람']) : /가격 전쟁/.test(t) ? ['가격 전쟁'] : /대기업/.test(t) ? ['대기업이 온다'] : /문을 닫|철수|팔려/.test(t) ? ['경쟁자의 퇴장', '한 곳이 사라지다'] : /인수했다/.test(t) ? ['어제의 적'] : ['싸움', '같은 시장의 사람들'];
       case 'cofounder': return /떠났다|떠나/.test(t) ? ['혼자 남다', '빈 책상'] : /부딪/.test(t) ? ['균열'] : ['둘이서', '함께 버틴 시간'];
       case 'board': return /해임|표 대결/.test(t) ? ['표 대결'] : ['이사회실'];
       case 'crisis': return /내보냈다/.test(t) ? ['가장 긴 하루'] : ['가장 긴 밤', '버티는 법'];
@@ -194,6 +194,17 @@ const Chron = (() => {
     for (const a of c.alumni.filter(a => a.lvl >= 3 || a.lead).slice(-2)){
       out.push({who:a.name, role:`${ROLES[a.role].label} · 전 직원`, text:`${yy(a.left)}년 ${mm(a.left)}월, ${a.to ? ko(a.to, '으로/로') + ' 옮겼다' : '회사를 떠났다'}. ${a.why === 'poach' || a.to ? '떠나는 날 대표에게 손편지를 남겼다.' : ''}`.trim(), tone:'bad'});
     }
+    // 숙적
+    const N = c.nem;
+    if (N && (N.met || N.comps.length)){
+      const A = NEM_ARCH[N.arch], rv = nemRv(c);
+      const verb = x => ({bankrupt:'문을 닫자', acquired:'팔려 가자', withdraw:'시장에서 철수하자', ours:`${c.name}에 인수되자`})[x.fate] || '사라지자';
+      let t = N.comps.map((x, i) => `${i ? '그 뒤 ' + josa(x.name, '으로/로') + ' 돌아왔지만 ' : ''}${yy(x.m)}년 ${mm(x.m)}월 ${josa(x.name, '이/가')} ${verb(x)} ${A.down[x.fate] || A.down.bankrupt}`).join(' ') + (N.comps.length ? ' ' : '');
+      if (rv && rv.alive && rv.entered) t += `${N.comps.length ? '그리고 ' + josa(rv.name, '으로/로') + ' 돌아와 ' : ''}지금도 ${rv.name}의 대표다. `;
+      t += `맞대결 전적은 ${N.wins}승 ${N.losses}패. `;
+      const L = A.lines[o.kind]; if (L) t += `${c.name}의 마지막 소식을 듣고 남긴 말: "${L[0]}"`;
+      out.push({who:N.name, role:'숙적 · ' + A.title, text:t.trim(), tone:'nem'});
+    }
     // 경쟁사
     for (const rv of c.rivals.filter(r => r.entered)){
       let t;
@@ -204,7 +215,8 @@ const Chron = (() => {
         const ratio = rv.cust / Math.max(1, c.customers), top = c.rivals.every(x => x === rv || !x.alive || x.cust <= rv.cust);
         t = ratio > 1.2 ? (top ? `여전히 시장 1위다. 고객 수는 ${c.name}의 ${ratio.toFixed(1)}배.` : `지금도 ${c.name}보다 크다. 고객 수는 ${ratio.toFixed(1)}배.`) : ratio < 0.8 ? `아직 버티고 있다. 고객 수는 ${c.name}의 ${pct(ratio, 0)} 수준.` : `지금도 ${ko(c.name, '과/와')} 엎치락뒤치락한다.`;
       }
-      out.push({who:rv.name, role:'경쟁사 · ' + RIVAL_TYPES[rv.type].name, text:t, tone:rv.alive ? '' : 'dim'});
+      const nm = c.nem && (rv.id === c.nem.rid || c.nem.comps.some(x => x.name === rv.name)) && (c.nem.met || !rv.alive);
+      out.push({who:rv.name, role:(nm ? '숙적의 회사 · ' : '경쟁사 · ') + RIVAL_TYPES[rv.type].name, text:t, tone:rv.alive ? '' : 'dim'});
     }
     return out;
   }
@@ -214,7 +226,7 @@ const Chron = (() => {
       ['운영 기간', `${o.month}개월`], ['최고 월 매출', won(p.mrr)], ['최대 인원', `${p.headcount}명`], ['최고 기업가치', won(p.val)],
       ['누적 투자', c.rounds.length ? `${won(c.totalRaised)} (${c.rounds.length}회)` : '없음'], ['최종 지분', pct(o.pct || c.founderPct())],
       ['창업자 몫', won(o.founderValue || 0)], ['개인 자산', won(c.personal)],
-    ];
+    ].concat(c.nem && (c.nem.met || c.nem.comps.length) ? [['숙적 전적', `${c.nem.wins}승 ${c.nem.losses}패`]] : []);
   }
   function build(c){
     const seen = new Set();
@@ -251,6 +263,9 @@ const Chron = (() => {
     {id:'defend',   n:'백기사',            d:'적대적 인수를 주주총회에서 막아낸다',         icon:'shield', t:c => c.flags.ht === 'done' && !(c.over && c.over.hostile)},
     {id:'prophecy', n:'예언 깨기',         d:'창간호의 비관적인 예언을 뒤집는다',           icon:'star',   t:c => { const P = prophecy(c); return !!P && P.k !== 'star' && prophecyState(c, P) === 'broken'; }},
     {id:'defy',     n:'운명을 거스르다',   d:'출발선 하위 절반의 운명에서 평행우주 상위 10% 안에 든다', icon:'dice', t:(c, o) => { const R = c.fate && fateRow(c.fate, c.diff); return !!R && R.sp > 50 && fatePct(c.fate, c.diff, o.score) >= 90; }},
+    {id:'nemdown',  n:'숙적 격파',         d:'숙적의 회사를 문 닫게 하거나 철수시키거나 인수한다', icon:'swords', t:c => !!c.nem && c.nem.comps.some(x => x.fate === 'bankrupt' || x.fate === 'withdraw' || x.fate === 'ours')},
+    {id:'nemtruce', n:'적과의 동침',       d:'숙적과 손잡고 대기업에 맞선다',               icon:'handshake', t:c => !!c.nem && !!c.nem.truce},
+    {id:'combo2',   n:'환상의 조합',       d:'한 판에서 숨은 조합을 두 개 찾는다',           icon:'star',   t:c => (c.flags.combos || []).length >= 2},
     {id:'all6',     n:'여섯 개의 시장',    d:'여섯 업종 모두에서 엑싯한다',                 icon:'globe',  t:(c, o, recs) => IND_KEYS.every(k => recs.some(r => r.ind === k && (r.kind === 'ipo' || r.kind === 'mna')))},
   ];
   const AKEY = 'founder.ach.v1';
@@ -314,6 +329,7 @@ const Chron = (() => {
         <div class="s">${e.best ? '<b>개인 최고 기록</b> · ' : ''}${DIFFS[c.diff].name} · 속도 ×${speedMult(o.month).toFixed(2)}</div></div>
       ${fateBox(c)}
       <table class="t facts">${ch.facts.map(([k, v]) => `<tr><td>${k}</td><td class="r num">${v}</td></tr>`).join('')}</table>
+      ${(c.cards || []).length ? `<div class="chron-cards"><div class="label">마지막 경영 원칙</div><div class="slots">${c.cards.map(k => `<span class="slot" style="--cc:${CARD_CAT[CARDS[k].cat][1]}">${esc(CARDS[k].name)}</span>`).join('')}${combosOf(c).map(x => `<span class="slot combo">${ic('star', 'sm')}${esc(x.name)}</span>`).join('')}</div></div>` : ''}
       ${h.length > 1 ? `<div class="chart-card" style="--tc:#1f5fae;margin-top:14px"><h3><i></i>월 매출 10년<span class="num">${won(c.peak.mrr)}</span></h3>${lineChart([{v:h.map(x => x.mrr), color:'#1f5fae', w:2.2, fill:true}], {months:h.map(x => x.month), w:420, h:160})}</div>` : ''}
       ${e.fresh && e.fresh.length ? `<div class="newach"><h3>새로 얻은 업적</h3>${e.fresh.map(a => `<div class="ach on">${ic(a.icon)}<div><b>${esc(a.n)}</b><small>${esc(a.d)}</small></div></div>`).join('')}</div>` : ''}
       <div class="online-box" id="online-box"></div>
