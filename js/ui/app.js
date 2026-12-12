@@ -855,8 +855,10 @@ function showTitle(){
 async function loadTitleStats(){
   let s; try { s = await Online.stats(); } catch (e) { return; }
   const el = $('#t-live');
-  if (!el || !s || !Number.isFinite(s.players) || !Number.isFinite(s.online)) return;
-  el.innerHTML = `<span>누적 플레이어 <b class="num">${num(s.players)}</b>명</span><span class="tl-now${s.online ? ' on' : ''}"><i></i><span>지금 <b class="num">${num(s.online)}</b>명 플레이 중</span></span>`;
+  if (!el || !s || !Number.isFinite(s.players)) return;
+  // online 이 없으면(서버가 오늘 몫을 다 써서 쉬는 중) 누적만 싣는다
+  const live = Number.isFinite(s.online) ? `<span class="tl-now${s.online ? ' on' : ''}"><i></i><span>지금 <b class="num">${num(s.online)}</b>명 플레이 중</span></span>` : '';
+  el.innerHTML = `<span>누적 플레이어 <b class="num">${num(s.players)}</b>명</span>${live}`;
   el.hidden = false;
 }
 function readForm(){

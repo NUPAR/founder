@@ -37,6 +37,7 @@ const PING_GAP = 3 * 60e3;          // 같은 기기의 신호는 3분에 한 �
 const NEWDEV_PER_IP = 3;            // IP 하나에서 하루에 새로 셀 수 있는 기기 수
 const LIVE_PER_IP = 3;              // 「지금 플레이 중」에 IP 하나가 보탤 수 있는 최대 수
 const PING_PER_MIN = 30;            // IP 하나의 분당 신호 (넘으면 DB에 닿지 않고 돌려보낸다, 워커 인스턴스마다)
+const COUNTER_BUDGET = 30000;       // 플레이어 수가 하루(한국 시간)에 쓸 수 있는 D1 쓰기 행 — 무료 한도 10만 중 7만은 랭킹 몫으로 남긴다
 const GAME_URL = 'https://nupar.github.io/founder/';
 const KIND_TXT = {ipo:'상장', mna:'매각', time:'10년 완주', bankrupt:'파산', ousted:'해임'};
 const ID_OK = /^[a-z2-9]{9}$/;
@@ -55,8 +56,17 @@ async function sha256(s){
   const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
   return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, '0')).join('');
 }
-/* 접속 주소는 그대로 두지 않고, 비밀 값을 섞어 되돌릴 수 없게 가린 앞 16자만 쓴다 */
-const ipHash = async (env, req) => (await sha256((env.IP_SALT || SALT) + (req.headers.get('cf-connecting-ip') || ''))).slice(0, 16);
+/* 접속 주소는 그대로 두지 않고, 비밀 값을 섞어 되돌릴 수 없게 가린 앞 16자만 쓴다.
+   IPv6 는 앞 64비트(/64)로 묶는다 — 휴대폰 한 대 · 집 한 곳이 /64 를 통째로 받아서, 끝자리를 바꾸면 IP 제한을 얼마든지 피할 수 있다 */
+function ipKey(ip){
+  ip = String(ip || '').trim().toLowerCase();
+  if (!ip.includes(':')) return ip;
+  const m4 = ip.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/); if (m4) return m4[1];
+  const [h, t] = ip.split('::'), head = h ? h.split(':') : [], tail = t ? t.split(':') : [];
+  const full = ip.includes('::') ? [...head, ...Array(Math.max(0, 8 - head.length - tail.length)).fill('0'), ...tail] : head;
+  return full.slice(0, 4).map(g => (parseInt(g, 16) || 0).toString(16)).join(':') + '::/64';
+}
+const ipHash = async (env, req) => (await sha256((env.IP_SALT || SALT) + ipKey(req.headers.get('cf-connecting-ip')))).slice(0, 16);
 const newId = () => { const a = new Uint8Array(9); crypto.getRandomValues(a); return [...a].map(b => 'abcdefghijkmnpqrstuvwxyz23456789'[b % 32]).join(''); };
 const kstDate = (t) => new Date((t || Date.now()) + 9 * 3600e3).toISOString().slice(0, 10);
 function isoWeek(dateStr){
@@ -243,6 +253,21 @@ function pingThrottled(iph, now){
   if (!s || now - s.t > 60e3){ if (pingSeen.size > 5000) pingSeen.clear(); pingSeen.set(iph, {t:now, n:1}); return false; }
   return ++s.n > PING_PER_MIN;
 }
+/* 하루 쓰기 예산: 플레이어 수가 랭킹의 몫을 먹지 못하게. 워커 인스턴스마다 쓴 양을 모았다가 25행마다 한 번에 더한다 */
+const cw = {day:'', local:0, global:0, at:0};
+async function budgetOk(env, now){
+  const day = kstDate(now);
+  if (cw.day !== day){ cw.day = day; cw.local = 0; cw.global = 0; cw.at = 0; }
+  if (now - cw.at > 60e3){ const r = await env.DB.prepare('SELECT v FROM stats WHERE k = ?').bind('cw:' + day).first(); cw.global = r ? r.v : 0; cw.at = now; }
+  return cw.global + cw.local < COUNTER_BUDGET;
+}
+async function spend(env, rows){
+  cw.local += rows;
+  if (cw.local < 25) return;
+  const add = cw.local; cw.local = 0;
+  const r = await env.DB.prepare('INSERT INTO stats (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = v + excluded.v RETURNING v').bind('cw:' + cw.day, add).first();
+  if (r){ cw.global = r.v; cw.at = Date.now(); }
+}
 async function ping(req, env){
   const text = await req.text();
   if (text.length > 200) return bad('신호가 너무 큽니다', 413);
@@ -251,7 +276,8 @@ async function ping(req, env){
   if (!DEV_OK.test(d)) return bad('기기 번호 형식');
   const now = Date.now(), iph = await ipHash(env, req);
   if (pingThrottled(iph, now)) return J({ok:true, counted:false});
-  const live = await env.DB.prepare('SELECT t FROM live WHERE id = ?').bind(d).first();
+  if (!(await budgetOk(env, now))) return J({ok:true, counted:false});                // 오늘 몫을 다 씀 — 랭킹을 위해 멈춘다
+  const live = await env.DB.prepare('SELECT t, iph FROM live WHERE id = ?').bind(d).first();
   if (live && now - live.t < PING_GAP) return J({ok:true, counted:true});            // 방금 받은 신호 — 쓰지 않는다
   if (!live && !(await env.DB.prepare('SELECT 1 AS k FROM devices WHERE id = ?').bind(d).first())){
     const n = (await env.DB.prepare('SELECT COUNT(*) AS n FROM newdev WHERE iph = ? AND t > ?').bind(iph, now - 864e5).first()).n;
@@ -262,8 +288,21 @@ async function ping(req, env){
       env.DB.prepare("UPDATE stats SET v = v + 1 WHERE k = 'players' AND EXISTS (SELECT 1 FROM devices WHERE id = ? AND first = ?)").bind(d, now),
       env.DB.prepare('INSERT INTO newdev (iph, t) VALUES (?, ?)').bind(iph, now),
     ]);
+    await spend(env, 5);
   }
-  await env.DB.prepare('INSERT INTO live (id, iph, t) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET iph = excluded.iph, t = excluded.t').bind(d, iph, now).run();
+  // 새로 「하는 중」에 들어올 때(처음 · 쉬었다 돌아옴 · IP가 바뀜): 이 IP에서 이미 셋이 하는 중이면 더 적지 않는다
+  // (며칠 모은 기기 번호로 한꺼번에 부풀리지 못하게 — 아직 안 치운 옛 줄이 있어도 마찬가지)
+  if (!(live && live.iph === iph && now - live.t < LIVE_MS)){
+    const others = await env.DB.prepare('SELECT COUNT(*) AS n FROM live WHERE iph = ? AND t > ? AND id != ?').bind(iph, now - LIVE_MS, d).first();
+    if (others.n >= LIVE_PER_IP) return J({ok:true, counted:false});
+  }
+  if (live && live.iph === iph){                                                       // 같은 곳에서 이어서 — 시각만 고친다 (색인을 건드리지 않아 쓰기 1행)
+    await env.DB.prepare('UPDATE live SET t = ? WHERE id = ?').bind(now, d).run();
+    await spend(env, 1);
+  } else {
+    await env.DB.prepare('INSERT INTO live (id, iph, t) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET iph = excluded.iph, t = excluded.t').bind(d, iph, now).run();
+    await spend(env, 3);
+  }
   return J({ok:true, counted:true});
 }
 let liveSwept = 0;
@@ -274,9 +313,10 @@ async function stats(env){
   const p = await env.DB.prepare("SELECT v FROM stats WHERE k = 'players'").first();
   // IP 하나가 보탤 수 있는 수에 상한을 둔다 (한 집 · 한 사무실의 여러 기기는 셈하되, 한 곳에서 부풀리지 못하게)
   const on = await env.DB.prepare('SELECT COALESCE(SUM(MIN(n, ?)), 0) AS n FROM (SELECT COUNT(*) AS n FROM live WHERE t > ? GROUP BY iph)').bind(LIVE_PER_IP, now - LIVE_MS).first();
+  const full = !(await budgetOk(env, now));   // 오늘 쓰기 몫을 다 쓴 날은 신호를 안 받으니 「지금」이 0으로 보일 것 — 싣지 않는다
   // 지난 신호는 10분 뒤 치운다 — 셀 때 읽는 줄이 「지금 하는 사람 수」 정도로 작게 유지되도록 (하루 읽기 한도)
-  if (now - liveSwept > 60e3){ liveSwept = now; await env.DB.prepare('DELETE FROM live WHERE t < ?').bind(now - 10 * 60e3).run(); }
-  const body = JSON.stringify({players:p ? p.v : 0, online:on ? on.n : 0});
+  if (now - liveSwept > 60e3){ liveSwept = now; const r = await env.DB.prepare('DELETE FROM live WHERE t < ?').bind(now - 10 * 60e3).run(); if (r.meta.changes) await spend(env, r.meta.changes * 2); }
+  const body = JSON.stringify({players:p ? p.v : 0, online:full ? null : (on ? on.n : 0)});
   memo.set('stats', {t:now, body});
   return new Response(body, hdr);
 }
@@ -301,6 +341,9 @@ async function cleanup(env, now, dry){
   // 플레이어 수: 지난 신호와 IP별 새 기기 기록은 오래 두지 않는다
   await q('live', 'DELETE FROM live WHERE t < ?', now - 864e5);
   await q('newdev', 'DELETE FROM newdev WHERE t < ?', now - 2 * 864e5);
+  await q('budget', "DELETE FROM stats WHERE k LIKE 'cw:%' AND k < ?", 'cw:' + kstDate(now - 2 * 864e5));
+  // 기록의 가린 IP는 한 시간 제출 제한에만 쓴다 — 하루 지나면 비운다
+  if (!dry) await q('iph', "UPDATE runs SET iph = '' WHERE iph != '' AND created < ?", now - 864e5);
   memo.clear();
   return out;
 }

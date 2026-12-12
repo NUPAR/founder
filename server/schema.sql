@@ -68,6 +68,8 @@ CREATE TABLE IF NOT EXISTS live (
   iph TEXT NOT NULL,
   t INTEGER NOT NULL
 ) WITHOUT ROWID;
+-- IP 하나가 「지금」에 몇 대를 올렸는지 그 IP 줄만 읽고 세도록 (iph 는 IP가 바뀔 때만 고쳐 쓰므로 색인 쓰기는 드물다)
+CREATE INDEX IF NOT EXISTS live_iph ON live (iph);
 -- newdev: IP별 새 기기 수 제한용 (가린 IP · 시각). 이틀 지나면 지운다
 CREATE TABLE IF NOT EXISTS newdev (
   iph TEXT NOT NULL,

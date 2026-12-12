@@ -145,6 +145,29 @@ async function playersTest(call, env){
   out.push(`한 IP 1분에 40번 → 세지 않음 ${thr}번`);
   const ipl = db.prepare('SELECT iph FROM live LIMIT 1').get();
   out.push(`가린 IP ${ipl ? ipl.iph.length + '자' : '-'} · 기기 표에 IP 열 ${db.prepare("SELECT COUNT(*) AS n FROM pragma_table_info('devices') WHERE name LIKE 'ip%'").get().n}개`);
+  // IPv6: 끝자리만 바꾼 주소는 한 곳으로 (/64)
+  const p0 = (await stats()).players;
+  const v6 = ['2001:db8:aa:1::1', '2001:db8:aa:1::2', '2001:DB8:AA:1:ffff:1:2:3', '2001:0db8:00aa:0001::9', '2001:db8:aa:1:1::', '2001:db8:aa:1::abcd'];
+  for (let i = 0; i < v6.length; i++) await ping(dev(300 + i), v6[i]);
+  const p1 = (await stats()).players;
+  await ping(dev(310), '2001:db8:aa:2::1'); const p2 = (await stats()).players;
+  const m4 = await ping(dev(311), '::ffff:5.5.5.5');                                       // 5.5.5.5 는 오늘 새 기기 3대를 이미 씀
+  out.push(`IPv6 같은 /64 에서 주소 6개 → 누적 +${p1 - p0} · 옆 /64 → +${p2 - p1} · ::ffff:5.5.5.5 → ${m4.j.counted ? '셈 (틀림)' : '5.5.5.5 와 같은 곳'}`);
+  // 기기 번호 모아 두기: 어제 3대 + 오늘 3대를 한꺼번에 「지금」에 올리려 하면
+  for (let i = 0; i < 3; i++) await ping(dev(400 + i), '8.8.4.4');
+  later(864e5 + 6 * 60e3);
+  for (let i = 3; i < 6; i++) await ping(dev(400 + i), '8.8.4.4');
+  let back = 0; for (let i = 0; i < 3; i++){ const r = await ping(dev(400 + i), '8.8.4.4'); if (r.j.counted) back++; }
+  const liveN = db.prepare('SELECT COUNT(*) AS n FROM live WHERE iph = (SELECT iph FROM live WHERE id = ?) AND t > ?').get(dev(403), Date.now() - 5.5 * 60e3).n;
+  out.push(`어제 모은 3대 + 오늘 3대 → 어제 것 다시 들어감 ${back}대 · 그 IP의 「지금」 줄 ${liveN}개`);
+  // 하루 쓰기 예산을 다 쓴 날: 신호를 받지 않고, 「지금」을 싣지 않는다 (랭킹 몫 보호)
+  const kday = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+  const used = db.prepare('SELECT v FROM stats WHERE k = ?').get('cw:' + kday);
+  db.prepare('INSERT OR REPLACE INTO stats (k, v) VALUES (?, 30000)').run('cw:' + kday); later(61e3);
+  const dv0 = writes().d, full = await ping(dev(500), '6.6.6.6'), sFull = await stats(), dv1 = writes().d;
+  db.prepare('DELETE FROM stats WHERE k = ?').run('cw:' + kday); later(61e3);
+  const okAgain = await ping(dev(500), '6.6.6.6'), sOk = await stats();
+  out.push(`쓰기 예산(오늘 ${used ? used.v : 0}행 썼음) 다 씀 → 신호 ${full.j.counted ? '받음 (틀림)' : '안 받음'} · 새 줄 ${dv1 - dv0} · 지금 ${sFull.online} · 다음 날 → ${okAgain.j.counted ? '다시 받음' : '틀림'} (지금 ${sOk.online})`);
   Date.now = realNow;
   console.log('플레이어 수', out.join(' | '));
 }
@@ -183,7 +206,9 @@ async function periodTest(call, mod, env){
     '· 최근 기록 보존', before.every(id => left.includes(id)) ? '예' : '아니오!',
     '· 오래된 0점', left.filter(id => fake.find(f => f.id === id && !f.ranked)).join(',') === 'old000160' ? '지움 (지정한 1개는 보존)' : '틀림!',
     '· 묵은 미검증', runsLeft.includes('stalepend') ? '남음!' : '지움', '· 새 미검증', runsLeft.includes('freshpend') ? '보존' : '지움!',
-    '· 기록 없는 run', runsLeft.filter(id => id.startsWith('old') && !left.includes(id)).length + '개');
+    '· 기록 없는 run', runsLeft.filter(id => id.startsWith('old') && !left.includes(id)).length + '개',
+    '· 가린 IP: 하루 지난 기록', db.prepare("SELECT COUNT(*) AS n FROM runs WHERE iph != '' AND created < ?").get(now - DAY).n + '개 남음',
+    '/ 최근 기록', db.prepare("SELECT COUNT(*) AS n FROM runs WHERE iph != '' AND created > ?").get(now - DAY).n + '개 보존');
   const ever = await call('GET', '/top?board=all@ever&limit=3'), yr = await call('GET', '/top?board=all@yr&limit=3');
   console.log('정리 뒤 역대', ever.j.total + '건 (맨 위 ' + ever.j.rows[0].name + ' ' + ever.j.rows[0].score + ')', '· 올해', yr.j.total + '건', '· 예전 이름 all', await tot('all'));
 }
