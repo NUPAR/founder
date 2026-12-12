@@ -44,7 +44,7 @@ function doAct(a, quiet, sure){
   Save.push(a, C);
   const out = r.out, isEnd = a[0] === 'end';
   if (isEnd){ Sound.play('page'); feedMonth(C.over ? C.month : C.month - 1); }
-  for (const n of out.notes){ if (isEnd && ui.seen.has(n.text)) continue; feedAdd(n.icon, esc(n.text), n.tone); }
+  for (const n of out.notes){ if (isEnd && ui.seen.has(n.text)) continue; feedAdd(n.icon, esc(n.text) + (n.icon === 'headset' ? ` <small class="dim">· ${csShort(csInfo(C))}</small>` : ''), n.tone); }
   if (isEnd) ui.seen = new Set(out.notes.map(n => n.text));
   for (const nt of out.notices){ const ev = EV[nt.id]; feedAdd(ev.icon, `<b>${esc(ev.title)}</b> — ${ev.text(C, nt.d)}`, ev.tone === 'gold' ? 'gold' : ev.tone, true); }
   if (out.board){ const b = out.board; feedAdd('board', `분기 이사회 — 신뢰 ${b.d > 0 ? '+' : ''}${b.d} (지금 ${Math.round(b.conf)})`, b.d >= 0 ? 'good' : 'bad'); }

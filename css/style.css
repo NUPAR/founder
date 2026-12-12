@@ -856,3 +856,7 @@ table.t td.num{white-space:nowrap}
 .chron-cards{margin-top:12px}
 .chron-cards .label{margin-bottom:5px}
 .chron-cards .slots{gap:5px}
+.cs-meter .meter{grid-template-columns:88px 1fr auto}
+.cs-hint{margin-top:6px}
+.cs-hint .ic{vertical-align:-2px}
+@media (max-width:600px){ .cs-meter .meter{grid-template-columns:72px 1fr auto} }

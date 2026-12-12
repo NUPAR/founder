@@ -75,12 +75,50 @@ function headline(c, ui){
   if (ar && ar.cust > c.customers * 1.5 && c.month > 6) return {k:'시장', t:`${ar.name}에 밀리는 ${c.name}`, s:`경쟁사 고객이 우리의 ${(ar.cust / Math.max(1, c.customers)).toFixed(1)}배다.`};
   return {k:'오늘의 회사', t:`${c.name}, 창업 ${c.month - 1}개월 차 — 월 매출 ${won(c.mrr)}`, s:`${c.I.who} ${num(c.customers)}${unitOf(c)}, 직원 ${c.headcount}명. 지난달 순이익 ${sgn(L.net)}.`};
 }
+/* 고객지원 점검 — 시뮬레이션과 같은 식으로 다음 달 응대 능력을 계산해 원인을 보여 준다.
+   응대 능력 = (인원 × 적응도 + 인재) × 배율 × 생산성 · 필요 = 고객 ÷ (1명당 응대 고객 × 효율) */
+function csInfo(c){
+  const e = c.effects(), tf = c.tfx(), I = c.I, st = {}, rp = {};
+  for (const k of ROLE_KEYS){                                               // 다음 달: 뽑아 둔 사람이 입사한 상태
+    const n = c.staff[k], p = c.pipeline[k], s0 = Math.min(1, 0.3 * tf.rampMul[k]);
+    st[k] = n + p; rp[k] = n + p ? (c.ramp[k] * n + s0 * p) / (n + p) : c.ramp[k];
+  }
+  const P = Object.create(c); P.staff = st; P.ramp = rp;
+  const prod = P.productivity(e, tf), mul = tf.mul.cs, n = st.cs, ov = P.overload(e, tf), crowd = P.headcount > c.seats;
+  const per = I.csCap * e.csEff, need = c.customers / per;
+  const cap = P.eff('cs', tf) * prod;                                       // 적응도 · 생산성까지 반영한 실제 응대 능력
+  const full = (n + tf.add.cs) * mul * prod;                                // 전원이 적응을 마쳤을 때
+  const raw = (n + tf.add.cs) * mul;                                        // 적응 100% · 생산성 100%라면
+  const gapOf = x => need > 0.3 ? Math.max(0, need - x) / Math.max(1, need) : 0;
+  const more = Math.max(0, Math.ceil((need - full) / Math.max(0.1, mul * prod)));
+  const why = [];
+  if (full - cap >= 0.5) why.push(`신입 적응도 ${Math.round(rp.cs * 100)}%`);
+  if (crowd) why.push(`자리 부족 ${P.headcount}명/${c.seats}석(전원 생산성 −30%)`);
+  if (ov > 0) why.push(`관리 부담 ${ov}명분 초과`);
+  if (c.morale < 45) why.push(`사기 ${Math.round(c.morale)}`);
+  if (c.founder.energy < 35) why.push('대표 체력 저하');
+  return {need, cap, full, raw, more, prod, per, n, ramp:rp.cs, crowd, ov, why, gap:gapOf(cap), gapFull:gapOf(full)};
+}
+const csTxt = x => x >= 10 ? Math.round(x) + '' : x.toFixed(1);
+const csShort = S => S.gap <= 0.25 ? '다음 달엔 해소 예상' : S.gapFull <= 0.25 ? '신입 적응 중 — 더 뽑지 않아도 됨'
+  : S.raw >= S.need ? (S.crowd ? '인원은 충분, 자리 부족이 원인' : '인원은 충분, 생산성 저하가 원인') : `약 ${S.more}명 더 필요`;
+/* 경고 문구: 지금 무엇을 하면 되는지까지 */
+function csAdvice(S){
+  const why = S.why.length ? S.why.join(' · ') : `생산성 ${Math.round(S.prod * 100)}%`;
+  if (S.gap <= 0.25) return ['gold', '다음 달에는 버틸 만합니다.'];
+  if (S.gapFull <= 0.25) return ['gold', `뽑아 둔 인원으로 충분합니다. ${S.crowd ? '자리 부족을 풀거나 ' : ''}1~2개월 적응하면 해소됩니다. 더 뽑지 않아도 됩니다.`];
+  if (S.raw >= S.need) return ['bad', `인원(${S.n}명)은 충분하지만 ${why} 때문에 다 돌지 못합니다. ${S.crowd ? '사무실 이전이 먼저입니다 — 더 뽑으면 더 붐빕니다.' : S.ov > 0 ? '운영 인력이나 COO로 관리 부담부터 줄이세요.' : '사기·체력을 회복하면 나아집니다.'}`];
+  return ['bad', `약 ${S.more}명 더 필요합니다.${S.why.length ? ` 응대를 깎는 요인: ${why}.` : ''}${S.crowd ? ' 자리도 함께 늘리세요.' : ''}`];
+}
 function alerts(c){
   const out = [], L = c.last, rw = rwEff(c), cashRw = c.runway(), room = loanRoom(c), e = c.effects();
   if (rw < 4) out.push(['bad', 'alert', `런웨이 ${rw.toFixed(1)}개월 (남은 대출 한도 포함) — 이대로면 ${Math.max(1, Math.floor(rw))}개월 뒤 파산 위기입니다.`]);
   else if (rw < 8) out.push(['gold', 'alert', `런웨이 ${rw.toFixed(1)}개월 (남은 대출 한도 포함). 투자 유치나 비용 조정을 준비하세요.`]);
   if (cashRw < 1 && room > 0 && rw !== Infinity) out.push(['gold', 'bank', `현금이 바닥나 대출로 메우는 중입니다. 남은 대출 한도 ${won(room)} — 새 비용을 늘리기 전에 런웨이를 확인하세요.`]);
-  if (L && L.gap > 0.25) out.push(['bad', 'headset', '고객지원 인력이 부족해 이탈이 늘고 있습니다.']);
+  if (L && L.gap > 0.25){
+    const S = csInfo(c), [tone, tip] = csAdvice(S);
+    out.push([tone, 'headset', `고객지원 부족으로 지난달 이탈이 늘었습니다. 다음 달 응대 능력 ${csTxt(S.cap)} / 필요 ${csTxt(S.need)}명분 — ${tip}`]);
+  }
   if (c.headcount > c.seats) out.push(['bad', 'seat', `자리가 ${c.headcount - c.seats}석 모자랍니다. 사무실을 옮기세요.`]);
   if (c.debt > 60) out.push(['gold', 'bug', `기술부채 ${Math.round(c.debt)} — 유지보수 비중을 늘리세요.`]);
   if (c.overload(e) > 0) out.push(['gold', 'folder', `관리 부담 ${c.overload(e)}명분 초과 — 경영지원 인력이 필요합니다.`]);
@@ -257,6 +295,8 @@ function tabTeam(c){
     ${stat('생산성', Math.round(c.productivity(e, tf) * 100) + '%', c.overload(e, tf) ? `<span class="bad">관리 부담 ${c.overload(e, tf)}명분 초과</span>` : '관리 부담 없음')}
   </div>`;
   s += meter('사기', c.morale, 100, c.morale < 40 ? 'bad' : c.morale > 70 ? 'good' : '');
+  const S = csInfo(c), csOn = S.need > 0.3;
+  if (csOn) s += `<div class="cs-meter">${meter('고객 응대', S.cap, S.need, S.gap > 0.25 && csAdvice(S)[0] === 'bad' ? 'bad' : S.cap >= S.need ? 'good' : '', `${csTxt(S.cap)} / ${csTxt(S.need)}명분`)}</div>`;
   let rows = '';
   for (const k of ROLE_KEYS){
     const R = ROLES[k], n = c.staff[k], p = c.pipeline[k];
@@ -268,7 +308,10 @@ function tabTeam(c){
   }
   const rwNow = rwEff(c);
   s += sec('직원', `<div class="tw"><table class="t"><tr><th>직군</th><th class="r">인원</th><th class="r">적응도</th><th class="r">월급</th><th class="r">${Math.min(3, c.hireCapacity()) || 3}명 더 뽑으면<br><small class="dim">런웨이</small></th><th></th></tr>${rows}</table></div>
-    <p class="hint">지금 런웨이 <b>${rwTxt(rwNow)}</b> (남은 대출 한도 포함). 채용하면 수수료(월급의 절반)를 내고 다음 달에 입사합니다. 내보내면 월급 1개월 치 위로금과 사기 하락이 따릅니다.</p>`);
+    <p class="hint">지금 런웨이 <b>${rwTxt(rwNow)}</b> (남은 대출 한도 포함). 채용하면 수수료(월급의 절반)를 내고 다음 달에 입사합니다. 내보내면 월급 1개월 치 위로금과 사기 하락이 따릅니다.</p>
+    ${csOn ? `<p class="hint cs-hint">${ic('headset', 'sm')} <b>다음 달 고객 응대</b> — 고객지원 ${S.n}명 × 적응도 ${Math.round(S.ramp * 100)}% × 생산성 ${Math.round(S.prod * 100)}%${tf.add.cs || tf.mul.cs !== 1 ? ' (핵심 인재 포함)' : ''} = <b>${csTxt(S.cap)}명분</b>.
+      필요한 응대는 ${c.I.who} ${num(c.customers)}${unitOf(c)} ÷ 1명당 ${num(Math.round(S.per))}${unitOf(c)} = <b>${csTxt(S.need)}명분</b>.
+      ${S.gap > 0.25 ? `<span class="bad">${csAdvice(S)[1]}</span>` : '신입은 30%에서 시작해 2~3개월에 걸쳐 적응하고, 자리가 모자라면 모두의 생산성이 30% 떨어집니다.'}</p>` : ''}`);
   s += sec('인사 정책', `
     <div class="ctl"><span class="k">연봉 수준</span>${seg([[0.9, '−10%'], [1, '시장'], [1.2, '+20%'], [1.5, '+50%']], c.salaryLevel, v => ['salary', v])}<span class="v">${c.salaryLevel === 1 ? '시장 평균' : (c.salaryLevel > 1 ? '+' : '') + Math.round((c.salaryLevel - 1) * 100) + '%'}</span></div>
     <div class="ctl"><span class="k">복지</span>${seg([[0, '기본'], [1, '좋음'], [2, '최고']], c.welfare, v => ['welfare', v])}<span class="v">${won(c.headcount * [0, 3e5, 8e5][c.welfare])}/월</span></div>
