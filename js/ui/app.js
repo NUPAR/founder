@@ -796,6 +796,7 @@ function showTitle(){
     <div class="mast-band"></div>
     <h1 class="logo">파운더<span>.</span></h1>
     <p class="tagline">회사 하나를 세우고, 지키고, 떠나보내기까지 — 10년의 기록</p>
+    <p class="t-live" id="t-live" hidden></p>
     <section class="fate-band">
       <div class="fb-l"><div class="kicker">운명 모드</div><h2>운명에 맡기기</h2>
         <p>업종 · 창업자 이력 · 공동창업자 · 세상을 운명이 정합니다. 같은 운명에서 출발한 <b>평행우주의 당신 ${num(Universe.N)}명</b>과 10년을 겨루고,
@@ -848,6 +849,15 @@ function showTitle(){
     <div class="foot-note">파운더 <button class="linkish num" data-ui="notes">v${APP_VERSION}</button> · 이지민 제작 · 모든 회사와 인물은 가상입니다</div>
   </div>`;
   loadTitleBoard(ui.tboard || 'all@week');
+  loadTitleStats();
+}
+/* 누적 플레이어 · 지금 플레이 중 (서버가 셈 — 못 받아 오면 줄을 숨긴 채로 둔다) */
+async function loadTitleStats(){
+  let s; try { s = await Online.stats(); } catch (e) { return; }
+  const el = $('#t-live');
+  if (!el || !s || !Number.isFinite(s.players) || !Number.isFinite(s.online)) return;
+  el.innerHTML = `<span>누적 플레이어 <b class="num">${num(s.players)}</b>명</span><span class="tl-now${s.online ? ' on' : ''}"><i></i><span>지금 <b class="num">${num(s.online)}</b>명 플레이 중</span></span>`;
+  el.hidden = false;
 }
 function readForm(){
   const f = $('#f-founder'), n = $('#f-name'), s = $('#f-seed');
@@ -868,7 +878,7 @@ function startGame(){
 /* ch: 친구의 도전장으로 시작할 때 그 판의 요약 (끝나면 나란히 비교하고 도전장 순위표에 올린다) */
 function beginGame(params, ch){
   closeModal(true);
-  C = newGame(params); Save.start(params, ch); Save.flush(C);
+  C = newGame(params); Save.start(params, ch); Save.flush(C); Online.beat();
   ui.feed = []; ui.miles = []; ui.mile = null; ui.tab = 'overview'; ui.ended = false; ui.feedAll = false; ui.chron = null;
   Universe.start(params); ui.urank = {}; ui.utier = 0; ui.pstate = null;
   gameShell(); feedMonth(1);
@@ -883,7 +893,7 @@ function continueGame(){
   const s = Save.read(); if (!s) return showTitle();
   const r = replay(s.params, s.acts);
   if (!r.ok){ toast(`저장 기록을 재생하지 못했습니다 (${r.err}). 버전이 바뀌었을 수 있습니다.`, 'bad'); return; }
-  C = r.c; Save.adopt(s.params, s.acts, s.ch); ui.endCine = false; ui.nemQ = []; ui.comboQ = [];
+  C = r.c; Save.adopt(s.params, s.acts, s.ch); Online.beat(); ui.endCine = false; ui.nemQ = []; ui.comboQ = [];
   ui.feed = []; ui.miles = []; ui.mile = null; ui.tab = 'overview'; ui.ended = false; ui.feedAll = false;
   Universe.start(s.params); ui.urank = {}; ui.utier = 0; ui.pstate = null;
   gameShell();
@@ -979,7 +989,10 @@ document.addEventListener('pointerdown', e => { if (e.target.type === 'range') u
 const endDrag = () => { if (ui.drag){ ui.drag = false; } };
 document.addEventListener('pointerup', endDrag, true); document.addEventListener('pointercancel', endDrag, true);
 /* 모바일 브라우저는 탭을 닫지 않고 백그라운드로 보내는 일이 많다 */
-document.addEventListener('visibilitychange', () => { if (document.hidden && C && !C.over) Save.flush(C); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && C && !C.over) Save.flush(C); liveBeat(); });
+/* 「지금 플레이 중」 신호: 게임 화면이 보이는 동안만 (Online.beat 가 4분에 한 번으로 줄인다) */
+const liveBeat = () => { if (C && !C.over && !document.hidden) Online.beat(); };
+setInterval(liveBeat, 30e3);
 
 /* 공유 링크(?s=기록id)로 들어오면 친구의 연대기부터 */
 const SHARED_ID = new URLSearchParams(location.search).get('s');

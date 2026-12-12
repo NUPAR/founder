@@ -78,5 +78,32 @@ const Online = (() => {
     const w = 1 + Math.round(((d - jan4) / 864e5 - 3 + ((jan4.getUTCDay() + 6) % 7)) / 7);
     return `${y}-W${String(w).padStart(2, '0')}`;
   }
-  return {submit, top, last, subOf, myIds, unranked, nameProblem, share, shareUrl, today, week, get busy(){ return busy; }};
+  /* 플레이어 수 — 기기마다 무작위 번호 하나를 만들어 두고(이름·IP·계정과 무관), 게임 화면을 보는 동안 4분마다
+     「하는 중」 신호를 보낸다. 서버는 번호가 몇 종류였는지(누적)와 최근 5분에 몇 개가 왔는지(지금)만 센다. */
+  const DEV = 'founder.dev.v1', DEV_A = 'abcdefghijkmnpqrstuvwxyz23456789';   // 32자 — 바이트 & 31 로 고르게 뽑힌다
+  let devMem = null, lastBeat = 0, statsC = null;
+  function devId(){
+    if (devMem) return devMem;
+    let d = Save.ls.get(DEV);
+    if (typeof d !== 'string' || !/^[a-z2-9]{16}$/.test(d)){
+      const b = new Uint8Array(16); crypto.getRandomValues(b);
+      d = Array.from(b, x => DEV_A[x & 31]).join('');
+      Save.ls.set(DEV, d);
+    }
+    return (devMem = d);   // 저장이 막힌 브라우저에서도 이 탭 안에서는 같은 번호
+  }
+  function beat(){
+    const now = Date.now();
+    if (now - lastBeat < 4 * 60e3) return;
+    lastBeat = now;
+    // text/plain: 브라우저의 사전 확인(OPTIONS) 요청 없이 한 번에 — 서버 요청 수를 아낀다
+    fetch(API + '/ping', {method:'POST', headers:{'content-type':'text/plain'}, body:JSON.stringify({d:devId()}), keepalive:true}).catch(() => {});
+  }
+  async function stats(){
+    if (statsC && Date.now() - statsC.t < 30e3) return statsC.d;
+    const d = await call('GET', '/stats');
+    statsC = {t:Date.now(), d};
+    return d;
+  }
+  return {submit, top, last, subOf, myIds, unranked, nameProblem, share, shareUrl, today, week, beat, stats, get busy(){ return busy; }};
 })();

@@ -8,6 +8,8 @@
    GET  /run?id=                            → 진행 상태
    GET  /share?id=                          → 공유된 판의 결정 기록 (친구 기기에서 연대기를 다시 펼친다)
    GET  /s/:id                              → 메신저 미리보기용 페이지 → 게임으로 넘긴다
+   POST /ping   {d}                         → 게임 중인 기기의 신호 (d = 기기마다 무작위로 만든 16자 번호, 개인정보 없음)
+   GET  /stats                              → {players: 누적 플레이어(게임을 시작한 기기 수), online: 최근 5분 안에 신호를 보낸 수}
    GET  /top?board=종류@기간&limit=50       종류: all | fate | ind:saas …   기간: day(오늘) | week | mon | yr(올해) | ever(역대)
         board=daily:YYYY-MM-DD (오늘의 챌린지) | ch:id (도전장)   — 예전 이름(all, fate, week:…, ind:…)도 받는다
    0점(파산) 기록도 검증은 하지만 순위표(ranked = 0)에는 오르지 않고 공유·도전장에만 쓰입니다.
@@ -27,7 +29,14 @@ const MAX_ACTS = 8000, MAX_BODY = 600000, MAX_STEPS = 40;
 const KEEP_DAYS = 40, KEEP_MON = 10, KEEP_YR = 100, KEEP_IND = 20, KEEP_FATE = 50, MAX_ROWS = 30000;
 const PERIODS = {day:'오늘', week:'이번 주', mon:'이번 달', yr:'올해', ever:'역대'};
 const HOUR_LIMIT = 40;              // IP 하나가 한 시간에 낼 수 있는 기록 수
-const SALT = 'founder-rank-v1';
+const SALT = 'founder-rank-v1';     // 예전 값. 지금은 워커 비밀(env.IP_SALT)을 섞는다 — 저장소에 공개된 값으로는 IP를 되돌릴 수 있어서
+/* 플레이어 수: 부풀리기 · 무료 한도 소진을 막는 장치 */
+const DEV_OK = /^[a-z2-9]{16}$/;
+const LIVE_MS = 5.5 * 60e3;         // 이 시간 안에 신호를 보낸 기기를 「지금 플레이 중」으로 센다 (게임은 4분마다 보냄)
+const PING_GAP = 3 * 60e3;          // 같은 기기의 신호는 3분에 한 번만 기록 (쓰기 한도 아끼기)
+const NEWDEV_PER_IP = 3;            // IP 하나에서 하루에 새로 셀 수 있는 기기 수
+const LIVE_PER_IP = 3;              // 「지금 플레이 중」에 IP 하나가 보탤 수 있는 최대 수
+const PING_PER_MIN = 30;            // IP 하나의 분당 신호 (넘으면 DB에 닿지 않고 돌려보낸다, 워커 인스턴스마다)
 const GAME_URL = 'https://nupar.github.io/founder/';
 const KIND_TXT = {ipo:'상장', mna:'매각', time:'10년 완주', bankrupt:'파산', ousted:'해임'};
 const ID_OK = /^[a-z2-9]{9}$/;
@@ -46,6 +55,8 @@ async function sha256(s){
   const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
   return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, '0')).join('');
 }
+/* 접속 주소는 그대로 두지 않고, 비밀 값을 섞어 되돌릴 수 없게 가린 앞 16자만 쓴다 */
+const ipHash = async (env, req) => (await sha256((env.IP_SALT || SALT) + (req.headers.get('cf-connecting-ip') || ''))).slice(0, 16);
 const newId = () => { const a = new Uint8Array(9); crypto.getRandomValues(a); return [...a].map(b => 'abcdefghijkmnpqrstuvwxyz23456789'[b % 32]).join(''); };
 const kstDate = (t) => new Date((t || Date.now()) + 9 * 3600e3).toISOString().slice(0, 10);
 function isoWeek(dateStr){
@@ -112,8 +123,7 @@ async function submit(req, env){
   const body = JSON.stringify(ch ? {params, acts, ch} : {params, acts}), hash = await sha256(body);
   const dup = await env.DB.prepare('SELECT id, status, score, err, steps FROM runs WHERE hash = ?').bind(hash).first();
   if (dup) return J(Object.assign(await runStatus(env, dup), {dup:true}));
-  const ip = req.headers.get('cf-connecting-ip') || '';
-  const iph = (await sha256(SALT + ip)).slice(0, 16), now = Date.now();
+  const iph = await ipHash(env, req), now = Date.now();
   const cnt = await env.DB.prepare('SELECT COUNT(*) AS n FROM runs WHERE iph = ? AND created > ?').bind(iph, now - 3600e3).first();
   if (cnt && cnt.n >= HOUR_LIMIT) return bad('잠시 후 다시 올려 주세요 (한 시간 제출 한도)', 429);
   const id = newId(), claimed = Number.isInteger(b.score) ? b.score : null;
@@ -221,6 +231,56 @@ async function top(url, env){
   return new Response(body, hdr);
 }
 
+/* ---------- 플레이어 수 ----------
+   게임을 시작한 기기는 무작위 번호(d)를 하나 만들어 4분마다 신호를 보낸다.
+   - devices: 한 번이라도 센 기기 번호와 처음 본 때 (IP는 두지 않는다)
+   - live:    최근 신호 (기기 번호 · 가린 IP · 시각) — 10분 지나면 지운다
+   - newdev:  IP별로 새 기기를 하루 몇 개 셌는지 (가린 IP · 시각) — 이틀 지나면 지운다
+   - stats:   누적 플레이어 수 (행 하나 — 셀 때마다 표 전체를 읽지 않도록) */
+const pingSeen = new Map();
+function pingThrottled(iph, now){
+  const s = pingSeen.get(iph);
+  if (!s || now - s.t > 60e3){ if (pingSeen.size > 5000) pingSeen.clear(); pingSeen.set(iph, {t:now, n:1}); return false; }
+  return ++s.n > PING_PER_MIN;
+}
+async function ping(req, env){
+  const text = await req.text();
+  if (text.length > 200) return bad('신호가 너무 큽니다', 413);
+  let b; try { b = JSON.parse(text); } catch (e) { return bad('JSON 형식'); }
+  const d = b && typeof b.d === 'string' ? b.d : '';
+  if (!DEV_OK.test(d)) return bad('기기 번호 형식');
+  const now = Date.now(), iph = await ipHash(env, req);
+  if (pingThrottled(iph, now)) return J({ok:true, counted:false});
+  const live = await env.DB.prepare('SELECT t FROM live WHERE id = ?').bind(d).first();
+  if (live && now - live.t < PING_GAP) return J({ok:true, counted:true});            // 방금 받은 신호 — 쓰지 않는다
+  if (!live && !(await env.DB.prepare('SELECT 1 AS k FROM devices WHERE id = ?').bind(d).first())){
+    const n = (await env.DB.prepare('SELECT COUNT(*) AS n FROM newdev WHERE iph = ? AND t > ?').bind(iph, now - 864e5).first()).n;
+    if (n >= NEWDEV_PER_IP) return J({ok:true, counted:false});                       // 한 IP에서 새 기기를 너무 많이 — 세지 않는다
+    await env.DB.batch([
+      env.DB.prepare('INSERT OR IGNORE INTO devices (id, first) VALUES (?, ?)').bind(d, now),
+      // 동시에 두 번 와도 한 번만 더하도록: 방금 이 요청이 넣은 행일 때만
+      env.DB.prepare("UPDATE stats SET v = v + 1 WHERE k = 'players' AND EXISTS (SELECT 1 FROM devices WHERE id = ? AND first = ?)").bind(d, now),
+      env.DB.prepare('INSERT INTO newdev (iph, t) VALUES (?, ?)').bind(iph, now),
+    ]);
+  }
+  await env.DB.prepare('INSERT INTO live (id, iph, t) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET iph = excluded.iph, t = excluded.t').bind(d, iph, now).run();
+  return J({ok:true, counted:true});
+}
+let liveSwept = 0;
+async function stats(env){
+  const hit = memo.get('stats'), hdr = {headers:Object.assign({}, HEADERS, {'cache-control':'public, max-age=30'})};
+  if (hit && Date.now() - hit.t < 30e3) return new Response(hit.body, hdr);
+  const now = Date.now();
+  const p = await env.DB.prepare("SELECT v FROM stats WHERE k = 'players'").first();
+  // IP 하나가 보탤 수 있는 수에 상한을 둔다 (한 집 · 한 사무실의 여러 기기는 셈하되, 한 곳에서 부풀리지 못하게)
+  const on = await env.DB.prepare('SELECT COALESCE(SUM(MIN(n, ?)), 0) AS n FROM (SELECT COUNT(*) AS n FROM live WHERE t > ? GROUP BY iph)').bind(LIVE_PER_IP, now - LIVE_MS).first();
+  // 지난 신호는 10분 뒤 치운다 — 셀 때 읽는 줄이 「지금 하는 사람 수」 정도로 작게 유지되도록 (하루 읽기 한도)
+  if (now - liveSwept > 60e3){ liveSwept = now; await env.DB.prepare('DELETE FROM live WHERE t < ?').bind(now - 10 * 60e3).run(); }
+  const body = JSON.stringify({players:p ? p.v : 0, online:on ? on.n : 0});
+  memo.set('stats', {t:now, body});
+  return new Response(body, hdr);
+}
+
 /* 매일 기록 정리 — 맨 위 설명 참고. dry = true 면 지울 개수만 센다 */
 const HALL = `SELECT id FROM (SELECT id, ROW_NUMBER() OVER (PARTITION BY mon ORDER BY score DESC, created) AS r FROM scores WHERE ranked = 1 AND mon != '') WHERE r <= ${KEEP_MON}
   UNION SELECT id FROM (SELECT id, ROW_NUMBER() OVER (PARTITION BY yr ORDER BY score DESC, created) AS r FROM scores WHERE ranked = 1 AND yr != '') WHERE r <= ${KEEP_YR}
@@ -238,6 +298,9 @@ async function cleanup(env, now, dry){
   // 안전장치: 그래도 너무 많으면 명예의 전당 밖의 오래된 것부터
   await q('overflow', `DELETE FROM scores WHERE pin = 0 AND id NOT IN (${HALL}) AND id IN (SELECT id FROM scores ORDER BY created DESC LIMIT -1 OFFSET ${MAX_ROWS})`);
   if (!dry) await q('runs', "DELETE FROM runs WHERE status = 'verified' AND id NOT IN (SELECT id FROM scores)");
+  // 플레이어 수: 지난 신호와 IP별 새 기기 기록은 오래 두지 않는다
+  await q('live', 'DELETE FROM live WHERE t < ?', now - 864e5);
+  await q('newdev', 'DELETE FROM newdev WHERE t < ?', now - 2 * 864e5);
   memo.clear();
   return out;
 }
@@ -286,6 +349,8 @@ export default {
         return run ? J(await runStatus(env, run)) : bad('없는 기록', 404);
       }
       if (url.pathname === '/top' && req.method === 'GET') return await top(url, env);
+      if (url.pathname === '/ping' && req.method === 'POST') return await ping(req, env);
+      if (url.pathname === '/stats' && req.method === 'GET') return await stats(env);
       if (url.pathname === '/share' && req.method === 'GET') return await share(url.searchParams.get('id') || '', env);
       if (url.pathname.startsWith('/s/') && req.method === 'GET') return await sharePage(url.pathname.slice(3), url, env);
       return bad('없는 주소', 404);

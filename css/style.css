@@ -935,3 +935,12 @@ table.staff td.acts{white-space:nowrap}
   .nt.major[open] .nt-t{font-size:22px}
 }
 @media (max-width:380px){ .nt-ver{display:none} }
+
+/* 첫 화면 — 누적 플레이어 · 지금 플레이 중 */
+.title .t-live{display:flex;justify-content:center;flex-wrap:wrap;gap:2px 16px;margin:2px 0 14px;font-size:12.5px;color:var(--ink2)}
+.title .t-live[hidden]{display:none}
+.title .t-live b{font-weight:800;color:var(--ink)}
+.title .t-live .tl-now{display:inline-flex;align-items:center;gap:6px}
+.title .t-live .tl-now i{width:7px;height:7px;border-radius:50%;background:var(--mute);flex:none}
+.title .t-live .tl-now.on i{background:var(--green)}
+.title .t-live .tl-now.on b{color:var(--green)}

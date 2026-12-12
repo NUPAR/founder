@@ -114,8 +114,39 @@ async function main(){
   const ind = await call('GET', '/top?board=ind:saas');
   console.log('SaaS 순위표', ind.j.total + '건');
   if (!remote) await periodTest(call, mod, env);
+  if (!remote) await playersTest(call, env);
   times.sort((a, b) => a - b);
   console.log(`검증 성공 ${ok}/${N} · 검증 요청 ${times.length}번 · 걸린 시간 중앙값 ${times[times.length >> 1].toFixed(1)}ms · 최대 ${times[times.length - 1].toFixed(1)}ms`);
+}
+// 플레이어 수: 신호(/ping)와 집계(/stats) — 부풀리기 · 한도 소진을 막는 장치가 도는지
+async function playersTest(call, env){
+  const db = env.DB.raw, realNow = Date.now;
+  let skew = 0; Date.now = () => realNow() + skew;                       // 시간을 앞으로 돌려 본다 (집계는 30초 들고 있음)
+  const later = ms => { skew += ms; };
+  const stats = async () => { later(31e3); return (await call('GET', '/stats')).j; };
+  const dev = i => 'test' + String(i).padStart(4, '0').replace(/\d/g, x => 'abcdefghjk'[x]) + 'mnpqrstu';   // 숫자 → 글자 (번호 형식에 맞게)
+  const ping = async (d, ip) => { ips[0] = ip || '5.5.5.5'; const r = await call('POST', '/ping', {d}); ips[0] = '1.1.1.1'; return r; };
+  const writes = () => db.prepare('SELECT (SELECT COUNT(*) FROM devices) AS d, (SELECT COUNT(*) FROM live) AS l, (SELECT COUNT(*) FROM newdev) AS n').get();
+  const out = [];
+  const s0 = await stats(); out.push(`처음 ${s0.players}/${s0.online}`);
+  await ping(dev(1)); const s1 = await stats(); out.push(`한 기기 → 누적 ${s1.players} · 지금 ${s1.online}`);
+  const w1 = writes(); await ping(dev(1)); await ping(dev(1)); const w2 = writes();
+  out.push(`같은 기기 연달아 → 새로 쓴 줄 ${w2.d - w1.d + w2.l - w1.l + w2.n - w1.n}`);
+  for (let i = 2; i <= 8; i++) await ping(dev(i));                         // 같은 IP에서 기기 7개 더
+  const s2 = await stats(); out.push(`같은 IP 기기 8개 → 누적 ${s2.players} (하루 3개까지) · 지금 ${s2.online} (IP당 3)`);
+  for (let i = 10; i < 14; i++) await ping(dev(i), '9.9.9.' + i);         // 다른 IP 넷
+  const s3 = await stats(); out.push(`다른 IP 4대 더 → 누적 ${s3.players} · 지금 ${s3.online}`);
+  later(6 * 60e3); const s4 = await stats(); out.push(`6분 조용 → 지금 ${s4.online}`);
+  await ping(dev(1)); const s5 = await stats(); out.push(`돌아온 기기 → 누적 ${s5.players} (그대로) · 지금 ${s5.online}`);
+  later(864e5); for (let i = 20; i < 23; i++) await ping(dev(i)); const s6 = await stats(); out.push(`하루 뒤 같은 IP 새 기기 3 → 누적 ${s6.players}`);
+  const bad1 = await call('POST', '/ping', {d:'짧음'}), bad2 = await call('POST', '/ping', {d:'x'.repeat(300)}), bad3 = await call('POST', '/ping', {d:'ABCDEFGHJKLMNPQR'});
+  out.push(`잘못된 번호 → ${bad1.status} · 큰 본문 → ${bad2.status} · 대문자 → ${bad3.status}`);
+  let thr = 0; for (let i = 0; i < 40; i++){ const r = await ping(dev(1), '7.7.7.7'); if (r.j.counted === false) thr++; }   // 1분 30번까지는 읽고, 그 뒤로는 DB도 안 본다
+  out.push(`한 IP 1분에 40번 → 세지 않음 ${thr}번`);
+  const ipl = db.prepare('SELECT iph FROM live LIMIT 1').get();
+  out.push(`가린 IP ${ipl ? ipl.iph.length + '자' : '-'} · 기기 표에 IP 열 ${db.prepare("SELECT COUNT(*) AS n FROM pragma_table_info('devices') WHERE name LIKE 'ip%'").get().n}개`);
+  Date.now = realNow;
+  console.log('플레이어 수', out.join(' | '));
 }
 // 기간별 순위표 + 매일 정리: 지난 기록을 직접 넣고 Cron 을 돌려, 남은 것이 규칙(명예의 전당)과 같은지 본다
 async function periodTest(call, mod, env){

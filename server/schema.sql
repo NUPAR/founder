@@ -55,3 +55,28 @@ CREATE INDEX IF NOT EXISTS scores_day ON scores (day, score DESC);
 CREATE INDEX IF NOT EXISTS scores_mon ON scores (mon, score DESC);
 CREATE INDEX IF NOT EXISTS scores_yr ON scores (yr, score DESC);
 CREATE INDEX IF NOT EXISTS scores_created ON scores (created);
+
+-- 플레이어 수 (가입 없음). 기기 번호는 게임이 무작위로 만든 16자 — 이름 · 연락처 같은 개인정보는 없다
+-- devices: 한 번이라도 센 기기 (IP를 두지 않는다)
+CREATE TABLE IF NOT EXISTS devices (
+  id TEXT PRIMARY KEY,
+  first INTEGER NOT NULL
+) WITHOUT ROWID;
+-- live: 최근 신호. iph = 비밀 값을 섞어 가린 IP 앞 16자 (IP 하나가 「지금 플레이 중」을 부풀리지 못하게). 10분 지나면 지운다
+CREATE TABLE IF NOT EXISTS live (
+  id TEXT PRIMARY KEY,
+  iph TEXT NOT NULL,
+  t INTEGER NOT NULL
+) WITHOUT ROWID;
+-- newdev: IP별 새 기기 수 제한용 (가린 IP · 시각). 이틀 지나면 지운다
+CREATE TABLE IF NOT EXISTS newdev (
+  iph TEXT NOT NULL,
+  t INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS newdev_iph ON newdev (iph, t);
+-- stats: 누적 플레이어 수 (행 하나)
+CREATE TABLE IF NOT EXISTS stats (
+  k TEXT PRIMARY KEY,
+  v INTEGER NOT NULL
+);
+INSERT OR IGNORE INTO stats (k, v) VALUES ('players', 0);

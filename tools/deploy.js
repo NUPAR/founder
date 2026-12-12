@@ -36,6 +36,12 @@ function env(){
     const m = line.match(/^\s*([A-Z_]+)\s*=\s*(.*?)\s*$/); if (m) e[m[1]] = m[2];
   }
   if (!e.CF_API_TOKEN || !e.CF_ACCOUNT_ID) throw new Error('.env 에 CF_API_TOKEN, CF_ACCOUNT_ID 가 필요합니다');
+  // IP를 가릴 때 섞는 비밀 값 — 없으면 한 번 만들어 .env 에 적어 둔다 (깃에 올라가지 않음, 바꾸면 한 시간 제출 한도만 새로 센다)
+  if (!e.IP_SALT){
+    e.IP_SALT = require('crypto').randomBytes(24).toString('hex');
+    fs.appendFileSync(path.join(ROOT, '.env'), `\nIP_SALT=${e.IP_SALT}\n`);
+    console.log('IP_SALT 새로 만듦 (.env)');
+  }
   return e;
 }
 async function cf(E, method, p, body, isForm){
@@ -66,7 +72,7 @@ async function deploy(){
   // 워커 (ES 모듈 + D1 바인딩)
   const fd = new FormData();
   fd.append('metadata', new Blob([JSON.stringify({main_module:'worker.js', compatibility_date:'2026-11-01',
-    bindings:[{type:'d1', name:'DB', id:db.uuid}]})], {type:'application/json'}));
+    bindings:[{type:'d1', name:'DB', id:db.uuid}, {type:'secret_text', name:'IP_SALT', text:E.IP_SALT}]})], {type:'application/json'}));
   fd.append('worker.js', new Blob([code], {type:'application/javascript+module'}), 'worker.js');
   await cf(E, 'PUT', `/workers/scripts/${NAME}`, fd, true);
   console.log('워커 업로드');
