@@ -298,16 +298,17 @@ function tabTeam(c){
   const S = csInfo(c), csOn = S.need > 0.3;
   if (csOn) s += `<div class="cs-meter">${meter('고객 응대', S.cap, S.need, S.gap > 0.25 && csAdvice(S)[0] === 'bad' ? 'bad' : S.cap >= S.need ? 'good' : '', `${csTxt(S.cap)} / ${csTxt(S.need)}명분`)}</div>`;
   let rows = '';
+  const hn = Math.min(3, c.hireCapacity()) || 3;
   for (const k of ROLE_KEYS){
     const R = ROLES[k], n = c.staff[k], p = c.pipeline[k];
     rows += `<tr><td>${ic(R.icon, 'sm')} <b>${R.label}</b><br><small class="dim">${R.desc}</small></td>
       <td class="r num">${n}${p ? ` <small class="good">+${p}</small>` : ''}</td><td class="r num">${n ? Math.round(c.ramp[k] * 100) + '%' : '—'}</td>
       <td class="r num">${won(R.salary * c.salaryLevel)}</td>
-      <td class="r num rw-after">${c.hireCapacity() ? rwArrow(c, ['hire', k, Math.min(3, c.hireCapacity())]) : '—'}</td>
-      <td class="r" style="white-space:nowrap">${B('−1', ['fire', k, 1], {dis:!n})} ${B('+1', ['hire', k, 1], {dis:!c.hireCapacity(), title:impactTxt(c, ['hire', k, 1])})} ${B('+3', ['hire', k, 3], {dis:c.hireCapacity() < 2, title:impactTxt(c, ['hire', k, 3])})}</td></tr>`;
+      <td class="r num rw-after"><small class="m-only dim">${hn}명 더 뽑으면 런웨이 </small>${c.hireCapacity() ? rwArrow(c, ['hire', k, Math.min(3, c.hireCapacity())]) : '—'}</td>
+      <td class="r acts">${B('−1', ['fire', k, 1], {dis:!n})} ${B('+1', ['hire', k, 1], {dis:!c.hireCapacity(), title:impactTxt(c, ['hire', k, 1])})} ${B('+3', ['hire', k, 3], {dis:c.hireCapacity() < 2, title:impactTxt(c, ['hire', k, 3])})}</td></tr>`;
   }
   const rwNow = rwEff(c);
-  s += sec('직원', `<div class="tw"><table class="t"><tr><th>직군</th><th class="r">인원</th><th class="r">적응도</th><th class="r">월급</th><th class="r">${Math.min(3, c.hireCapacity()) || 3}명 더 뽑으면<br><small class="dim">런웨이</small></th><th></th></tr>${rows}</table></div>
+  s += sec('직원', `<div class="tw"><table class="t staff"><tr><th>직군</th><th class="r">인원</th><th class="r">적응도</th><th class="r">월급</th><th class="r">${hn}명 더 뽑으면<br><small class="dim">런웨이</small></th><th></th></tr>${rows}</table></div>
     <p class="hint">지금 런웨이 <b>${rwTxt(rwNow)}</b> (남은 대출 한도 포함). 채용하면 수수료(월급의 절반)를 내고 다음 달에 입사합니다. 내보내면 월급 1개월 치 위로금과 사기 하락이 따릅니다.</p>
     ${csOn ? `<p class="hint cs-hint">${ic('headset', 'sm')} <b>다음 달 고객 응대</b> — 고객지원 ${S.n}명 × 적응도 ${Math.round(S.ramp * 100)}% × 생산성 ${Math.round(S.prod * 100)}%${tf.add.cs || tf.mul.cs !== 1 ? ' (핵심 인재 포함)' : ''} = <b>${csTxt(S.cap)}명분</b>.
       필요한 응대는 ${c.I.who} ${num(c.customers)}${unitOf(c)} ÷ 1명당 ${num(Math.round(S.per))}${unitOf(c)} = <b>${csTxt(S.need)}명분</b>.
