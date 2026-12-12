@@ -271,10 +271,10 @@ function tabMarket(c){
       + (rivalBuyable(c, rv) ? B(`인수 ${won(rivalValue(c, rv))}`, ['rivalBuy', rv.id], {dis:rivalValue(c, rv) > c.cash}) : '') : '';
     rows += `<tr class="${rv.alive ? '' : 'sub'}"><td><b>${esc(rv.name)}</b>${isNem(rv) && (c.nem.met || !rv.alive) ? ' <span class="tag bad">숙적</span>' : ''}<br><small class="dim">${T.name}</small></td>
       <td class="r num">${rv.entered ? num(rv.cust) : '—'}</td><td class="r num">${rv.entered ? Math.round(rv.q) : '—'}</td><td class="r num">${rv.entered ? Math.round(rv.b) : '—'}</td>
-      <td class="r num">${won(rv.price)}</td><td><span class="tag ${st.tone}">${st.t}</span></td><td class="r">${acts}</td></tr>`;
+      <td class="r num">${won(rv.price)}</td><td class="lead"><span class="tag ${st.tone}">${st.t}</span></td><td class="r rest">${acts}</td></tr>`;
   }
   rows = `<tr class="us"><td><b>${esc(c.name)}</b><br><small class="dim">우리</small></td><td class="r num">${num(c.customers)}</td><td class="r num">${Math.round(c.quality)}</td><td class="r num">${Math.round(c.brand)}</td><td class="r num">${won(c.price)}</td><td></td><td></td></tr>` + rows;
-  s += sec('경쟁 구도', `<div class="tw"><table class="t"><tr><th>회사</th><th class="r">고객</th><th class="r">품질</th><th class="r">브랜드</th><th class="r">가격</th><th>상태</th><th></th></tr>${rows}</table></div>
+  s += sec('경쟁 구도', `<div class="tw"><table class="t stack" style="--n:4"><tr><th>회사</th><th class="r">고객</th><th class="r">품질</th><th class="r">브랜드</th><th class="r">가격</th><th class="mx">상태</th><th class="mx"></th></tr>${rows}</table></div>
     <p class="hint">출시 전 경쟁사는 언젠가 시장에 들어옵니다. 자금난에 빠진 경쟁사는 시리즈 시드 이후 인수할 수 있습니다.</p>`);
   if (c.history.length > 1){
     const cols = [COL.blue, COL.teal, COL.plum, COL.orange, COL.slate];
@@ -445,16 +445,16 @@ function tabFinance(c){
   for (const l of LOANS){
     const lim = l.limit(c), bal = c.loans[l.id];
     lr += `<tr><td><b>${l.name}</b><br><small class="dim">${l.desc}</small></td><td class="r num">${pct(l.rate)}${c.Wm.rates ? ' <small class="bad">↑</small>' : ''}</td><td class="r num">${won(bal)}</td><td class="r num">${won(Math.max(0, lim))}</td>
-      <td class="r" style="white-space:nowrap">${B('차입', ['borrow', l.id], {dis:lim - bal <= 0})} ${B('상환', ['repay', l.id], {dis:bal <= 0})}</td></tr>`;
+      <td class="r full" style="white-space:nowrap">${B('차입', ['borrow', l.id], {dis:lim - bal <= 0})} ${B('상환', ['repay', l.id], {dis:bal <= 0})}</td></tr>`;
   }
-  s += sec('대출', `<div class="tw"><table class="t"><tr><th>상품</th><th class="r">금리</th><th class="r">잔액</th><th class="r">한도</th><th></th></tr>${lr}</table></div><p class="hint">현금이 바닥나면 운용 자산을 팔고, 그래도 모자라면 한도 안에서 자동으로 빌립니다. 그마저 안 되면 파산입니다.</p>`);
+  s += sec('대출', `<div class="tw"><table class="t stack" style="--n:3"><tr><th>상품</th><th class="r">금리</th><th class="r">잔액</th><th class="r">한도</th><th class="mx"></th></tr>${lr}</table></div><p class="hint">현금이 바닥나면 운용 자산을 팔고, 그래도 모자라면 한도 안에서 자동으로 빌립니다. 그마저 안 되면 파산입니다.</p>`);
   let tr = '';
   for (const a of ASSETS){
     const v = c.treasury[a.id], b = c.trBasis[a.id], g = v - b;
     tr += `<tr><td><b>${a.name}</b><br><small class="dim">${a.desc} · 위험 ${a.risk}</small></td><td class="r num">${won(v)}</td><td class="r num ${toneOf(g)}">${v ? sgn(g) : ''}</td>
-      <td class="r" style="white-space:nowrap">${[0.1, 0.25, 0.5].map(p => B(Math.round(p * 100) + '%', ['buy', a.id, p], {dis:c.cash < 1e6 / p})).join(' ')} ${B('매도', ['sell', a.id], {dis:v <= 0})}</td></tr>`;
+      <td class="r full" style="white-space:nowrap"><small class="m-only dim">현금의 n% 매수 </small>${[0.1, 0.25, 0.5].map(p => B(Math.round(p * 100) + '%', ['buy', a.id, p], {dis:c.cash < 1e6 / p})).join(' ')} ${B('매도', ['sell', a.id], {dis:v <= 0})}</td></tr>`;
   }
-  s += sec('여유 자금 운용', `<div class="tw"><table class="t"><tr><th>자산</th><th class="r">평가액</th><th class="r">손익</th><th class="r">현금의 n% 매수</th></tr>${tr}</table></div>`, `운용 합계 ${won(c.treasuryTotal())}`);
+  s += sec('여유 자금 운용', `<div class="tw"><table class="t stack" style="--n:2"><tr><th>자산</th><th class="r">평가액</th><th class="r">손익</th><th class="r mx">현금의 n% 매수</th></tr>${tr}</table></div>`, `운용 합계 ${won(c.treasuryTotal())}`);
   return s;
 }
 
@@ -497,7 +497,7 @@ function tabInvest(c){
       <div><div class="t">${t.name} <small class="dim">${t.kind === 'tech' ? '기술 인수' : '고객 인수'}</small></div><div class="d">고객 ${num(t.cust)}${unitOf(c)} · 개발자 ${t.devs}명</div></div>
       <div class="acts">${t.bought ? '<span class="tag">인수 완료</span>' : B(`인수 ${won(t.price)}`, ['acquire', i], {dis:t.price > c.cash})}</div></div>`).join('')}</div>`, '6개월마다 바뀜');
   }
-  if (c.rounds.length) s += sec('투자 이력', `<div class="tw"><table class="t"><tr><th>라운드</th><th>시기</th><th>투자사</th><th class="r">금액</th><th class="r">프리머니</th></tr>${c.rounds.map(r => `<tr><td><b>${r.name}</b></td><td class="num">${ymS(r.month)}</td><td>${esc(r.vc)}</td><td class="r num">${won(r.amount)}</td><td class="r num">${won(r.pre)}</td></tr>`).join('')}</table></div>`);
+  if (c.rounds.length) s += sec('투자 이력', `<div class="tw"><table class="t"><tr><th>라운드</th><th>시기</th><th>투자사</th><th class="r">금액</th><th class="r">프리머니</th></tr>${c.rounds.map(r => `<tr><td><b class="nw">${r.name}</b></td><td class="num">${ymS(r.month)}</td><td>${esc(r.vc)}</td><td class="r num">${won(r.amount)}</td><td class="r num">${won(r.pre)}</td></tr>`).join('')}</table></div>`);
   return s;
 }
 

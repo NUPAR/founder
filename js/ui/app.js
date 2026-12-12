@@ -188,7 +188,7 @@ function render(){
   if (!C || !$('#game')) return;
   const c = C, L = c.last, prev = c.prevLast, rw = rwEff(c), onLoan = c.runway() < 1 && loanRoom(c) > 0, val = c.valuation();
   document.title = `${c.name} — 파운더`;
-  $('#m-issue').textContent = `제${c.month}호 · ${ym(c.month)}`;
+  $('#m-issue').innerHTML = `<span class="iss-l">제${c.month}호 · ${ym(c.month)}</span><span class="iss-s">${ym(c.month)}</span>`;
   const cl = climateLabel(c.Wm); $('#m-climate').innerHTML = `<span class="clim ${cl.tone}">${cl.t}</span>`;
   const sc = num(scoreNow(c));
   $('#m-score').textContent = sc; $('#m-score-s').textContent = '점수 ' + sc;
@@ -790,7 +790,8 @@ function showTitle(){
   const opt = (k, v, t, d, extra, locked, col) => `<button class="opt ${form[k] === v ? 'on' : ''} ${locked ? 'locked' : ''}" data-ui="form:${k}:${v}"${locked ? ' disabled' : ''}${col ? ` style="--oc:${col}"` : ''}><span class="t">${t}</span><span class="d">${d}</span>${extra || ''}</button>`;
   const indLocked = form.seedMode === 'daily';
   app.innerHTML = `<div class="screen title">
-    <div class="mast-top"><span class="num">${KST().replace(/-/g, '.')}</span><span class="sp"></span><span>창업 시뮬레이션</span><span class="sp"></span>
+    <div class="mast-top"><span class="num">${KST().replace(/-/g, '.')}</span><span class="sp"></span><span class="t-genre">창업 시뮬레이션</span><span class="sp"></span>
+      ${Notes.button()}
       <button class="btn ghost icon" data-ui="sound" title="소리">${ic(Sound.on ? 'sound' : 'mute')}</button></div>
     <div class="mast-band"></div>
     <h1 class="logo">파운더<span>.</span></h1>
@@ -826,6 +827,7 @@ function showTitle(){
         <div class="submit"><button class="btn primary" data-ui="start">${ic('pen', 'sm')}신고서 제출 — 창업하기</button><span class="hint">자동 저장됩니다. 언제든 이어서 할 수 있습니다.</span></div>
       </div>
       <aside class="aside-t">
+        ${Notes.card()}
         ${meta ? `<h3>이어하기</h3><div class="cont"><div class="nm">${esc(meta.name)}</div><div class="hint">${esc(IND[meta.ind].name)} · ${ym(meta.month)} · 현금 ${won(meta.cash)} · 월 매출 ${won(meta.mrr)}</div>${meta.ch ? `<div class="hint ch-goal">${ic('swords', 'sm')}「${esc(meta.ch.name)}」 ${num(meta.ch.score)}점에 도전 중</div>` : ''}
           <div class="row" style="margin-top:10px"><button class="btn primary" data-ui="continue">${ic('play', 'sm')}이어하기</button><button class="btn ghost sm" data-ui="discard">기록 지우기</button></div></div>` : ''}
         ${lastRec ? `<button class="btn" style="width:100%;margin-bottom:18px" data-ui="lastchron">${ic('book', 'sm')}지난 회사의 연대기 다시 보기</button>` : ''}
@@ -843,7 +845,7 @@ function showTitle(){
         <p class="hint">끝났을 때 창업자가 가진 것(지분 가치 + 개인 자산)을 억 단위로 셉니다. 상장·매각은 받은 값 그대로, 10년 완주는 지분 가치의 70%, 해임은 60%로 칩니다. 빨리 끝낼수록 최대 2배, 어려울수록 더 받습니다. 파산하면 0점. 게임 화면의 '평가 점수'는 지금 10년 완주로 끝난다고 칠 때의 점수입니다.</p>
       </aside>
     </div>
-    <div class="foot-note">파운더 · 이지민 제작 · 모든 회사와 인물은 가상입니다</div>
+    <div class="foot-note">파운더 <button class="linkish num" data-ui="notes">v${APP_VERSION}</button> · 이지민 제작 · 모든 회사와 인물은 가상입니다</div>
   </div>`;
   loadTitleBoard(ui.tboard || 'all@week');
 }
@@ -894,6 +896,7 @@ function showMenu(){
     <div class="items">
       <div class="item"><div class="glyph">${ic('save')}</div><div><div class="t">저장하고 표지로</div><div class="d">결정 기록이 자동 저장되어 있습니다.</div></div><div class="acts"><button class="btn sm" data-ui="title">나가기</button></div></div>
       <div class="item"><div class="glyph">${ic('play')}</div><div><div class="t">연출</div><div class="d">컷신과 이벤트 짤을 얼마나 볼지 정합니다. 이사회 배틀은 늘 열립니다.</div></div><div class="acts seg-acts">${[['all', '전부'], ['key', '중요한 것만'], ['off', '끄기']].map(([k, n]) => `<button class="btn sm ${Cine.mode === k ? 'on' : ''}" data-ui="cine:${k}">${n}</button>`).join('')}</div></div>
+      <div class="item"><div class="glyph">${ic('doc')}</div><div><div class="t">업데이트 노트 <small class="num dim">v${APP_VERSION}</small></div><div class="d">무엇이 새로 생기고 바뀌었는지 알려 드립니다.</div></div><div class="acts"><button class="btn sm nt-btn" data-ui="notes">보기${Notes.unread() ? '<span class="nt-new">NEW</span>' : ''}</button></div></div>
       <div class="item kbd-only"><div class="glyph">${ic('info')}</div><div><div class="t">단축키</div><div class="d">스페이스 다음 달 · P 자동 진행 · 1–9 지면 · 결정 창에서 숫자로 선택</div></div><div class="acts"></div></div>
       <div class="item"><div class="glyph">${ic('ban')}</div><div><div class="t">이 회사 포기</div><div class="d">저장 기록을 지우고 새로 시작합니다.</div></div><div class="acts"><button class="btn sm" data-ui="abandon">포기</button></div></div>
     </div>`, {close:true});
@@ -918,6 +921,7 @@ document.addEventListener('click', e => {
     case 'neg': { const r = doAct(['neg', +v]); if (r && r.ok){ Sound.play(r.res.okNeg ? 'good' : 'fire'); showTerms(C.pending[0], r.msg); } break; }
     case 'sound': { const on = Sound.toggle(); b.innerHTML = ic(on ? 'sound' : 'mute'); break; }
     case 'menu': showMenu(); break;
+    case 'notes': Notes.open(); break;
     case 'cine': Cine.setMode(v); showMenu(); break;
     case 'title': Save.flush(C); showTitle(); break;
     case 'abandon': if (confirm('이 회사를 포기할까요? 저장 기록이 지워집니다.')){ Save.clear(); showTitle(); } break;
