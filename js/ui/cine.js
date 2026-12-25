@@ -32,6 +32,7 @@ const Cine = (() => {
     pension:{skin:SKIN[2], hair:'bowl', hairC:'#2a2420', suit:'#b8a988', tie:'#4c5c6e', acc:'glasses'},
     guard:{skin:SKIN[2], hair:'short', hairC:'#151515', suit:'#151515', tie:'#151515', acc:'shades'},
     reporter:{skin:SKIN[0], hair:'bun', hairC:'#3d2f25', suit:'#b0782a', tie:'', shirt:'#e4ecee'},
+    mentor:{skin:SKIN[2], hair:'beret', hairC:'#8f8b84', hatC:'#4c5c6e', suit:'#b39b6e', tie:'#7a2f24', shirt:'#f4efe4', acc:'glasses', mus:1},   // 길잡이 — 산업부 배 기자
     rider:{skin:SKIN[1], hair:'helmet', hairC:'#cf3420', suit:'#e2682b', tie:'', shirt:'#e2682b'},
     staff:{skin:SKIN[2], hair:'short', hairC:'#3d2f25', suit:'#1fa06b', tie:''},
     // 숙적 — 허세왕 · 갓생러 · 감성 시인 · 전 직장 부장님

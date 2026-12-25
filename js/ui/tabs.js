@@ -19,12 +19,14 @@ const rwTxt = rw => rw === Infinity ? '흑자' : rw >= 99 ? '99+개월' : rw.toF
    (게임 규칙 쪽 c.runway() 는 이사회 평가에 쓰이므로 그대로 둔다) */
 function loanRoom(c){ let s = 0; for (const l of LOANS) s += Math.max(0, l.limit(c) - c.loans[l.id]); return s; }
 /* 지난달 순이익에, 그 뒤로 바뀐 고정비(감원·이사·광고 중단 등)를 반영한 값 */
+/* 뽑아 두고 아직 입사하지 않은 사람의 몫과 경영 원칙의 비용 효과까지 (simulateMonth 의 손익과 같은 식) */
 function costNow(c){
-  const hc = c.headcount;
-  return c.payroll() * 1.1 + hc * [0, 3e5, 8e5][c.welfare] + 3e6 + hc * 4e5 + OFFICES[c.office].rent + c.totalSpend();
+  const F = cardFx(c); let pay = c.payroll(), hc = c.headcount;
+  for (const k of ROLE_KEYS){ pay += ROLES[k].salary * c.pipeline[k] * c.salaryLevel * F.pay; hc += c.pipeline[k]; }
+  return pay * 1.1 + hc * [0, 3e5, 8e5][c.welfare] + (3e6 + hc * 4e5) * F.other + F.fixed + OFFICES[c.office].rent * F.rent + c.totalSpend();
 }
 function monthlyNet(c){
-  const l = c.last; if (!l) return c.burnEstimate();
+  const l = c.last; if (!l) return -costNow(c);
   return l.net + (l.payroll + l.welfare + l.other + l.rent + l.mkt) - costNow(c);
 }
 function rwEff(c, up, burn){
@@ -34,12 +36,12 @@ function rwEff(c, up, burn){
 }
 /* 행동 하나가 드는 돈: up = 당장 나가는 돈, burn = 다달이 늘어나는 비용 */
 function actImpact(c, a){
-  const welf = [0, 3e5, 8e5][c.welfare];
+  const F = cardFx(c), per = 4e5 * F.other + [0, 3e5, 8e5][c.welfare];      // 한 사람 앞의 기타 운영비 · 복지
   if (a[0] === 'hire'){ const R = ROLES[a[1]], n = Math.min(a[2], c.hireCapacity()); if (!R || n <= 0) return null;
-    return {up:n * R.salary * c.salaryLevel * 0.5, burn:n * (R.salary * c.salaryLevel * 1.1 + 4e5 + welf), what:`${R.label} ${n}명 채용`}; }
-  if (a[0] === 'exec'){ const E = EXECS[a[1]]; if (!E) return null; return {up:E.salary * 2, burn:E.salary * 1.1 + 4e5 + welf, what:`${E.name} 영입`}; }
-  if (a[0] === 'office'){ const nx = OFFICES[c.office + 1]; if (!nx) return null; return {up:nx.cost, burn:nx.rent - OFFICES[c.office].rent, what:`${nx.name}로 이전`}; }
-  if (a[0] === 'talent'){ const t = c.tpool[a[1]]; if (!t) return null; return {up:talentSigning(t), burn:t.salary * 1.1 + 4e5 + welf, what:`${t.name} 영입`}; }
+    return {up:n * R.salary * c.salaryLevel * 0.5, burn:n * (R.salary * c.salaryLevel * F.pay * 1.1 + per), what:`${R.label} ${n}명 채용`}; }
+  if (a[0] === 'exec'){ const E = EXECS[a[1]]; if (!E) return null; return {up:E.salary * 2, burn:E.salary * F.pay * 1.1 + per, what:`${E.name} 영입`}; }
+  if (a[0] === 'office'){ const nx = OFFICES[c.office + 1]; if (!nx) return null; return {up:nx.cost, burn:(nx.rent - OFFICES[c.office].rent) * F.rent, what:`${nx.name}로 이전`}; }
+  if (a[0] === 'talent'){ const t = c.tpool[a[1]]; if (!t) return null; return {up:talentSigning(t), burn:t.salary * F.pay * 1.1 + per, what:`${t.name} 영입`}; }
   return null;
 }
 /* "월 −1,800만 · 런웨이 4.1 → 2.3개월" */
@@ -78,13 +80,8 @@ function headline(c, ui){
 /* 고객지원 점검 — 시뮬레이션과 같은 식으로 다음 달 응대 능력을 계산해 원인을 보여 준다.
    응대 능력 = (인원 × 적응도 + 인재) × 배율 × 생산성 · 필요 = 고객 ÷ (1명당 응대 고객 × 효율) */
 function csInfo(c){
-  const e = c.effects(), tf = c.tfx(), I = c.I, st = {}, rp = {};
-  for (const k of ROLE_KEYS){                                               // 다음 달: 뽑아 둔 사람이 입사한 상태
-    const n = c.staff[k], p = c.pipeline[k], s0 = Math.min(1, 0.3 * tf.rampMul[k]);
-    st[k] = n + p; rp[k] = n + p ? (c.ramp[k] * n + s0 * p) / (n + p) : c.ramp[k];
-  }
-  const P = Object.create(c); P.staff = st; P.ramp = rp;
-  const prod = P.productivity(e, tf), mul = tf.mul.cs, n = st.cs, ov = P.overload(e, tf), crowd = P.headcount > c.seats;
+  const e = c.effects(), tf = c.tfx(), I = c.I, P = nextStaff(c, tf);       // 다음 달: 뽑아 둔 사람이 입사한 상태 (why.js)
+  const prod = P.productivity(e, tf), mul = tf.mul.cs, n = P.staff.cs, ov = P.overload(e, tf), crowd = P.headcount > c.seats;
   const per = I.csCap * e.csEff, need = c.customers / per;
   const cap = P.eff('cs', tf) * prod;                                       // 적응도 · 생산성까지 반영한 실제 응대 능력
   const full = (n + tf.add.cs) * mul * prod;                                // 전원이 적응을 마쳤을 때
@@ -92,12 +89,12 @@ function csInfo(c){
   const gapOf = x => need > 0.3 ? Math.max(0, need - x) / Math.max(1, need) : 0;
   const more = Math.max(0, Math.ceil((need - full) / Math.max(0.1, mul * prod)));
   const why = [];
-  if (full - cap >= 0.5) why.push(`신입 적응도 ${Math.round(rp.cs * 100)}%`);
+  if (full - cap >= 0.5) why.push(`신입 적응도 ${Math.round(P.ramp.cs * 100)}%`);
   if (crowd) why.push(`자리 부족 ${P.headcount}명/${c.seats}석(전원 생산성 −30%)`);
   if (ov > 0) why.push(`관리 부담 ${ov}명분 초과`);
   if (c.morale < 45) why.push(`사기 ${Math.round(c.morale)}`);
   if (c.founder.energy < 35) why.push('대표 체력 저하');
-  return {need, cap, full, raw, more, prod, per, n, ramp:rp.cs, crowd, ov, why, gap:gapOf(cap), gapFull:gapOf(full)};
+  return {need, cap, full, raw, more, prod, per, n, ramp:P.ramp.cs, crowd, ov, why, gap:gapOf(cap), gapFull:gapOf(full)};
 }
 const csTxt = x => x >= 10 ? Math.round(x) + '' : x.toFixed(1);
 const csShort = S => S.gap <= 0.25 ? '다음 달엔 해소 예상' : S.gapFull <= 0.25 ? '신입 적응 중 — 더 뽑지 않아도 됨'
@@ -118,6 +115,10 @@ function alerts(c){
   if (L && L.gap > 0.25){
     const S = csInfo(c), [tone, tip] = csAdvice(S);
     out.push([tone, 'headset', `고객지원 부족으로 지난달 이탈이 늘었습니다. 다음 달 응대 능력 ${csTxt(S.cap)} / 필요 ${csTxt(S.need)}명분 — ${tip}`]);
+  }
+  else if (L && c.month > 3 && L.churn > c.I.churn * 1.5){
+    const top = churnInfo(c).parts[0];
+    if (top && top.v > 0) out.push(['gold', 'chartdown', `지난달 이탈률 ${pct(L.churn)} — 업종 기본 ${pct(c.I.churn)}보다 많이 떠납니다. 가장 큰 원인은 <b>${top.label}</b>. <a href="#" data-ui="tab:growth">이탈률 풀이 보기</a>`]);
   }
   if (c.headcount > c.seats) out.push(['bad', 'seat', `자리가 ${c.headcount - c.seats}석 모자랍니다. 사무실을 옮기세요.`]);
   if (c.debt > 60) out.push(['gold', 'bug', `기술부채 ${Math.round(c.debt)} — 유지보수 비중을 늘리세요.`]);
@@ -313,6 +314,8 @@ function tabTeam(c){
     ${csOn ? `<p class="hint cs-hint">${ic('headset', 'sm')} <b>다음 달 고객 응대</b> — 고객지원 ${S.n}명 × 적응도 ${Math.round(S.ramp * 100)}% × 생산성 ${Math.round(S.prod * 100)}%${tf.add.cs || tf.mul.cs !== 1 ? ' (핵심 인재 포함)' : ''} = <b>${csTxt(S.cap)}명분</b>.
       필요한 응대는 ${c.I.who} ${num(c.customers)}${unitOf(c)} ÷ 1명당 ${num(Math.round(S.per))}${unitOf(c)} = <b>${csTxt(S.need)}명분</b>.
       ${S.gap > 0.25 ? `<span class="bad">${csAdvice(S)[1]}</span>` : '신입은 30%에서 시작해 2~3개월에 걸쳐 적응하고, 자리가 모자라면 모두의 생산성이 30% 떨어집니다.'}</p>` : ''}`);
+  s += AutoHire.section(c);
+  s += prodSec(c);
   s += sec('인사 정책', `
     <div class="ctl"><span class="k">연봉 수준</span>${seg([[0.9, '−10%'], [1, '시장'], [1.2, '+20%'], [1.5, '+50%']], c.salaryLevel, v => ['salary', v])}<span class="v">${c.salaryLevel === 1 ? '시장 평균' : (c.salaryLevel > 1 ? '+' : '') + Math.round((c.salaryLevel - 1) * 100) + '%'}</span></div>
     <div class="ctl"><span class="k">복지</span>${seg([[0, '기본'], [1, '좋음'], [2, '최고']], c.welfare, v => ['welfare', v])}<span class="v">${won(c.headcount * [0, 3e5, 8e5][c.welfare])}/월</span></div>
@@ -404,6 +407,17 @@ function tabProduct(c){
 }
 
 /* ---------- 성장 ---------- */
+/* 광고비 눈금: 적은 금액은 촘촘히(50만부터), 많은 금액은 예전처럼 고르게. 슬라이더 값은 눈금 번호다 */
+const budgetStops = (c, ch) => stopsTo(budgetMax(c, ch));
+function stopsTo(mx){
+  const step = Math.max(1e5, niceStep(mx / 50)), out = [0];
+  for (let p = 1e5; p < step * 5; p *= 10) for (const f of [1, 1.5, 2, 3, 4, 5, 7]){ const v = Math.round(f * p); if (v >= 5e5 && v < step * 5 && v < mx) out.push(v); }
+  for (let v = step * 5; v < mx; v += step) out.push(v);
+  out.push(mx);
+  return out;
+}
+function stopAt(st, v){ let b = 0; for (let i = 1; i < st.length; i++) if (Math.abs(st[i] - v) < Math.abs(st[b] - v)) b = i; return b; }
+
 function tabGrowth(c){
   const e = c.effects(), L = c.last, cap = c.mktCapacity(e), sp = c.totalSpend(e);
   let s = `<div class="stats">
@@ -415,12 +429,13 @@ function tabGrowth(c){
   if (sp > cap) s += `<div class="alert">${ic('alert', 'sm')}<span>광고비가 마케터가 관리할 수 있는 한도를 넘었습니다. 넘는 만큼 효율이 떨어집니다. 마케터를 늘리세요.</span></div>`;
   let ctl = '';
   for (const ch of CHANNELS){
-    const mx = budgetMax(c, ch.id), step = Math.max(1e5, niceStep(mx / 50)), off = ch.id === 'partner' && !e.partner;
+    const st = budgetStops(c, ch.id), off = ch.id === 'partner' && !e.partner;
     ctl += `<div class="ctl"><span class="k">${ic(ch.icon, 'sm')}${ch.name}</span>
-      <input type="range" min="0" max="${mx}" step="${step}" value="${c.budgets[ch.id]}" data-set="budget:${ch.id}"${off ? ' disabled' : ''}>
+      <input type="range" min="0" max="${st.length - 1}" step="1" value="${stopAt(st, c.budgets[ch.id])}" data-set="budget:${ch.id}" data-mx="${budgetMax(c, ch.id)}" aria-label="${ch.name} 월 예산" aria-valuetext="${won(c.budgets[ch.id])}"${off ? ' disabled' : ''}>
       <span class="v" data-show="budget:${ch.id}">${won(c.budgets[ch.id])}</span><span class="note">${ch.desc}</span></div>`;
   }
-  s += sec('마케팅 예산', ctl, '매달 집행');
+  s += sec('마케팅 예산', ctl, '매달 집행 · 왼쪽일수록 촘촘하게 조절됩니다');
+  s += churnSec(c);
   if (L){
     const parts = Object.keys(SOURCE_META).map(k => ({t:SOURCE_META[k][0], c:SOURCE_META[k][1], v:L.chan[k] || 0}));
     s += sec('지난달 유입 경로', stackBar(parts) + `<div class="legend">${parts.filter(p => p.v > 0.5).map(p => `<span><i style="background:${p.c}"></i>${p.t} ${num(p.v)}</span>`).join('')}</div>`);
