@@ -57,12 +57,14 @@ const Sound = (() => {
     door:() => { noise(0, 0.3, 0.25, 400); tone(160, 0.05, 0.3, 'sine', 0.2, 120); },
     boo:() => { tone(220, 0, 0.25, 'sawtooth', 0.1, 180); tone(180, 0.22, 0.35, 'sawtooth', 0.1, 120); },
   };
+  const LONG = {win:2600, lose:2600, mile:1600, confetti:1600, money:1200, bell:1800};   // 이 소리가 나는 동안은 배경음악을 낮춘다
   function play(name){
     if (!on || !C[name]) return;
     if (!init()) return;
     if (ctx.state === 'suspended') ctx.resume();
     try { C[name](); } catch (e) {}
+    if (LONG[name]) Music.dip(LONG[name]);
   }
   function toggle(){ on = !on; localStorage.setItem('founder.sound', on ? '1' : '0'); if (on) play('click'); return on; }
-  return {play, toggle, get on(){ return on; }};
+  return {play, toggle, context:init, get on(){ return on; }};
 })();

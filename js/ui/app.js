@@ -830,6 +830,7 @@ function showTitle(){
           ${form.seedMode === 'code' ? `<div style="margin-top:8px;max-width:220px"><input type="text" id="f-seed" maxlength="5" value="${esc(form.seed)}" placeholder="예: K7Q2M" style="font-family:var(--mono);text-transform:uppercase;letter-spacing:.2em"></div>` : ''}</div></div>
         <div class="submit"><button class="btn primary" data-ui="start">${ic('pen', 'sm')}신고서 제출 — 창업하기</button><span class="hint">자동 저장됩니다. 언제든 이어서 할 수 있습니다.</span></div>
         <div class="guide-set"><span class="k">첫 1년 길잡이</span>${guideSeg()}<span class="hint">산업부 배 기자가 지금 할 일을 한 가지씩 짚어 줍니다. 처음이라면 켜 두세요.</span></div>
+        <div class="guide-set music-set"><span class="k">배경음악</span>${Music.seg()}<span class="hint">회사 형편에 따라 곡이 바뀝니다. 오른쪽 위 스피커 버튼은 효과음까지 모두 끕니다.</span></div>
       </div>
       <aside class="aside-t">
         ${Notes.card()}
@@ -884,7 +885,7 @@ function startGame(){
 /* ch: 친구의 도전장으로 시작할 때 그 판의 요약 (끝나면 나란히 비교하고 도전장 순위표에 올린다) */
 function beginGame(params, ch){
   closeModal(true);
-  C = newGame(params); Save.start(params, ch); Save.flush(C); Online.beat();
+  Music.fresh(); C = newGame(params); Save.start(params, ch); Save.flush(C); Online.beat();
   ui.feed = []; ui.miles = []; ui.mile = null; ui.tab = 'overview'; ui.ended = false; ui.feedAll = false; ui.chron = null;
   Universe.start(params); ui.urank = {}; ui.utier = 0; ui.pstate = null;
   gameShell(); feedMonth(1);
@@ -899,7 +900,7 @@ function continueGame(){
   const s = Save.read(); if (!s) return showTitle();
   const r = replay(s.params, s.acts);
   if (!r.ok){ toast(`저장 기록을 재생하지 못했습니다 (${r.err}). 버전이 바뀌었을 수 있습니다.`, 'bad'); return; }
-  C = r.c; Save.adopt(s.params, s.acts, s.ch, s.aux); Online.beat(); ui.endCine = false; ui.nemQ = []; ui.comboQ = [];
+  Music.fresh(); C = r.c; Save.adopt(s.params, s.acts, s.ch, s.aux); Online.beat(); ui.endCine = false; ui.nemQ = []; ui.comboQ = [];
   ui.feed = []; ui.miles = []; ui.mile = null; ui.tab = 'overview'; ui.ended = false; ui.feedAll = false;
   Universe.start(s.params); ui.urank = {}; ui.utier = 0; ui.pstate = null;
   gameShell();
@@ -912,12 +913,20 @@ function showMenu(){
   openModal(`<div class="head plain"><div><div class="kicker ink">메뉴</div><h2>${esc(C.name)}</h2></div></div>
     <div class="items">
       <div class="item"><div class="glyph">${ic('save')}</div><div><div class="t">저장하고 표지로</div><div class="d">결정 기록이 자동 저장되어 있습니다.</div></div><div class="acts"><button class="btn sm" data-ui="title">나가기</button></div></div>
+      <div class="item"><div class="glyph">${ic('sound')}</div><div><div class="t">배경음악</div><div class="d">${Music.title ? `지금 나오는 곡은 「${esc(Music.title)}」. ` : ''}회사 형편에 따라 곡이 바뀝니다.</div></div><div class="acts">${Music.seg()}</div></div>
       <div class="item"><div class="glyph">${ic('play')}</div><div><div class="t">연출</div><div class="d">컷신과 이벤트 짤을 얼마나 볼지 정합니다. 이사회 배틀은 늘 열립니다.</div></div><div class="acts seg-acts">${[['all', '전부'], ['key', '중요한 것만'], ['off', '끄기']].map(([k, n]) => `<button class="btn sm ${Cine.mode === k ? 'on' : ''}" data-ui="cine:${k}">${n}</button>`).join('')}</div></div>
       ${C.month <= Guide.MONTHS ? `<div class="item"><div class="glyph">${ic('chat')}</div><div><div class="t">첫 1년 길잡이</div><div class="d">산업부 배 기자가 지금 할 일을 한 가지씩 짚어 줍니다.</div></div><div class="acts">${guideSeg()}</div></div>` : ''}
       <div class="item"><div class="glyph">${ic('doc')}</div><div><div class="t">업데이트 노트 <small class="num dim">v${APP_VERSION}</small></div><div class="d">무엇이 새로 생기고 바뀌었는지 알려 드립니다.</div></div><div class="acts"><button class="btn sm nt-btn" data-ui="notes">보기${Notes.unread() ? '<span class="nt-new">NEW</span>' : ''}</button></div></div>
       <div class="item kbd-only"><div class="glyph">${ic('info')}</div><div><div class="t">단축키</div><div class="d">스페이스 다음 달 · P 자동 진행 · 1–9 지면 · 결정 창에서 숫자로 선택</div></div><div class="acts"></div></div>
       <div class="item"><div class="glyph">${ic('ban')}</div><div><div class="t">이 회사 포기</div><div class="d">저장 기록을 지우고 새로 시작합니다.</div></div><div class="acts"><button class="btn sm" data-ui="abandon">포기</button></div></div>
     </div>`, {close:true});
+}
+
+/* 스피커 버튼과 배경음악 단추를 지금 설정에 맞춘다 */
+function soundUi(on){
+  $$('[data-ui="sound"]').forEach(x => { x.innerHTML = ic(on ? 'sound' : 'mute'); });
+  $$('[data-ui^="music:"]').forEach(x => { const y = x.dataset.ui === 'music:' + (on ? Music.level : 0); x.classList.toggle('on', y); x.setAttribute('aria-pressed', y); });
+  Music.tick();
 }
 
 /* ---------- 입력 ---------- */
@@ -937,11 +946,12 @@ document.addEventListener('click', e => {
     case 'terms': answer(['choose', +v]); break;
     case 'angel': answer(['choose', +v]); break;
     case 'neg': { const r = doAct(['neg', +v]); if (r && r.ok){ Sound.play(r.res.okNeg ? 'good' : 'fire'); showTerms(C.pending[0], r.msg); } break; }
-    case 'sound': { const on = Sound.toggle(); b.innerHTML = ic(on ? 'sound' : 'mute'); break; }
+    case 'sound': { const on = Sound.toggle(); soundUi(on); break; }
+    case 'music': if (+v && !Sound.on) Sound.toggle(); Music.setLevel(v); Sound.play('click'); soundUi(Sound.on); break;
     case 'menu': showMenu(); break;
     case 'notes': Notes.open(); break;
     case 'cine': Cine.setMode(v); showMenu(); break;
-    case 'guide': Guide.toggle(v === '1'); Sound.play('click'); if (C && $('#game')){ Save.flush(C); Guide.render(C); showMenu(); } else { readForm(); $$('.guide-set .seg button').forEach(x => { const on = x.dataset.ui === b.dataset.ui; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); }); } break;
+    case 'guide': Guide.toggle(v === '1'); Sound.play('click'); if (C && $('#game')){ Save.flush(C); Guide.render(C); showMenu(); } else { readForm(); $$('.guide-set [data-ui^="guide:"]').forEach(x => { const on = x.dataset.ui === b.dataset.ui; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); }); } break;
     case 'gd': if (!C) break; Sound.play('click');
       if (v === 'go') Guide.go(C);
       else { if (v === 'ok') Guide.done(C); else if (v === 'later') Guide.later(C); else { Guide.toggle(false); toast('길잡이를 껐습니다. 메뉴에서 다시 켤 수 있습니다.'); } Save.flush(C); Guide.render(C); }
